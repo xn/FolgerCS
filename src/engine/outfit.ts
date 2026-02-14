@@ -15,7 +15,6 @@ import {
   totalTurnsPlayed,
 } from "kolmafia";
 import {
-  $effect,
   $familiar,
   $familiars,
   $item,
@@ -29,7 +28,7 @@ import {
   maxBy,
   ToyCupidBow,
 } from "libram";
-import { camelFightsLeft, statToMaximizerString } from "../lib";
+import { statToMaximizerString } from "../lib";
 import { args } from "../args";
 import { restoreMPEfficiently } from "../tasks/leveling";
 
@@ -101,8 +100,7 @@ function garbageFire(): Familiar {
 function sombrero(allowAttackingFamiliars = true): Familiar {
   const sombreros = [
     ...(allowAttackingFamiliars
-      ? // eslint-disable-next-line libram/verify-constants
-        $familiars`Jill-of-All-Trades, Patriotic Eagle, Galloping Grill`
+      ? $familiars`Jill-of-All-Trades, Patriotic Eagle, Galloping Grill`
       : []),
     $familiar`Baby Sandworm`,
     $familiar`Hovering Sombrero`,
@@ -118,8 +116,8 @@ function optimisticCandle(): Familiar {
   return !have($item`glob of melted wax`) ? $familiar`Optimistic Candle` : $familiar.none;
 }
 
-function melodramedary(): Familiar {
-  return !have($effect`Spit Upon`) && have($familiar`Melodramedary`) ? $familiar`Melodramedary` : $familiar.none;
+function mu(): Familiar {
+  return !have($item`luck incense`) ? $familiar`Mu` : $familiar.none;
 }
 
 function homemade(): Familiar {
@@ -127,33 +125,9 @@ function homemade(): Familiar {
     have($familiar`Homemade Robot`) &&
     have($familiar`Comma Chameleon`) &&
     have($item`toy Cupid bow`) &&
-    !have($item`homemade robot gear`) &&
-    camelFightsLeft() >= 5
+    !have($item`homemade robot gear`)
   )
     return $familiar`Homemade Robot`;
-  return $familiar.none;
-}
-
-function weightCamel(): Familiar {
-  if (
-    have($item`Sept-Ember Censer`) &&
-    have($familiar`Melodramedary`) &&
-    get("availableSeptEmbers") >= 2 &&
-    !get("_entauntaunedToday")
-  ) {
-    return $familiar`Melodramedary`;
-  }
-  return $familiar.none;
-}
-
-function cornbeefadon(): Familiar {
-  if (
-    have($item`toy Cupid bow`) &&
-    !have($item`amulet coin`) &&
-    camelFightsLeft() >= 5 &&
-    have($familiar`Cornbeefadon`)
-  )
-    return $familiar`Cornbeefadon`;
   return $familiar.none;
 }
 
@@ -161,26 +135,25 @@ export function chooseFamiliar(allowAttackingFamiliars = true): Familiar {
   const ignoredFamiliars = args.explicitlyexcludedfams.split(",").map((i) => toInt(i));
   const defaultFam = have($familiar`Cookbookbat`) ? $familiar`Cookbookbat` : $familiar.none;
   const tcbFamiliar = ToyCupidBow.currentFamiliar();
-  if(tcbFamiliar !== null) {
-    if(ToyCupidBow.turnsLeft() <5) {
+  if (tcbFamiliar !== null) {
+    if (ToyCupidBow.turnsLeft() < 5) {
       return tcbFamiliar;
     }
   }
   const familiars = [
-    melodramedary,
+    homemade,
     shorterOrderCook,
     garbageFire,
     nanorhino,
     optimisticCandle,
     rockinRobin,
-    homemade,
-    weightCamel,
+    mu,
     sombrero,
   ]
     .map((fn) => fn(allowAttackingFamiliars))
     .filter((fam) => have(fam) && !ignoredFamiliars.includes(toInt(fam)));
 
-  print (`Familiar order: ${familiars}`);  
+  print(`Familiar order: ${familiars}`);
   return familiars.length > 0 ? familiars[0] : defaultFam;
 }
 
@@ -216,12 +189,13 @@ function baseOutfitFirstPass(
   const mainstat = myPrimestat();
   const mainstatString = statToMaximizerString(mainstat);
 
-  const monster = medianMonster ? medianMonster : $monster`flaming leaflet`
+  const monster = medianMonster ? medianMonster : $monster`flaming leaflet`;
   const monsterScaling = getScalingRate(monster);
 
-  const stringPrequel = monsterScaling > 0 ?
-    `10 ${mainstatString}, 2 ML, 1 ${mainstatString} exp, 25 ${mainstatString} experience percent,`
-    : `2 ML, 3 ${mainstatString} exp, 25 ${mainstatString} experience percent,`;
+  const stringPrequel =
+    monsterScaling > 0
+      ? `10 ${mainstatString}, 2 ML, 1 ${mainstatString} exp, 25 ${mainstatString} experience percent,`
+      : `2 ML, 3 ${mainstatString} exp, 25 ${mainstatString} experience percent,`;
 
   return {
     weapon: useCandyCaneSword()
@@ -244,11 +218,9 @@ function baseOutfitFirstPass(
       100 - get("_cinchUsed", 0) > args.savecinch
         ? $item`Cincho de Mayo`
         : undefined,
-    familiar: chooseFamiliar(allowAttackingFamiliars),
-    famequip: have($item`tiny rake`) &&
-          get("_leafMonstersFought", 0) < 5
-        ? $item`tiny rake`
-        : undefined,
+    familiar: $familiar`Homemade Robot`,
+    famequip:
+      have($item`tiny rake`) && get("_leafMonstersFought", 0) < 5 ? $item`tiny rake` : undefined,
     modifier: `${stringPrequel} 0.001 familiar experience, -equip tinsel tights, -equip wad of used tape`,
     avoid: [...sugarItemsAboutToBreak()],
   };
@@ -261,16 +233,6 @@ export function baseOutfit(
 ): OutfitSpec {
   const outfit = baseOutfitFirstPass(allowAttackingFamiliars, avoidGarbageShirt, medianMonster);
 
-  if (outfit.familiar === $familiar`Melodramedary`) {
-    if (have($item`dromedary drinking helmet`)) {
-      outfit.famequip = $item`dromedary drinking helmet`;
-    } else {
-      if (have($item`toy Cupid bow`)) {
-        outfit.famequip = $item`toy Cupid bow`;
-      }
-    }
-  }
-
   if (outfit.familiar === $familiar`Shorter-Order Cook`) {
     if (have($item`blue plate`)) {
       outfit.famequip = $item`blue plate`;
@@ -281,12 +243,11 @@ export function baseOutfit(
 
   if (
     outfit.familiar === $familiar`Homemade Robot` ||
-    outfit.familiar === $familiar`mu` ||
+    outfit.familiar === $familiar`Mu` ||
     outfit.familiar === $familiar`Cornbeefadon`
   ) {
     outfit.famequip = $item`toy Cupid bow`;
   }
 
-  if (have($effect`Spit Upon`) && outfit.familiar === $familiar`Melodramedary`) throw("Using camel when we should not, please check what happened.")
   return outfit;
 }

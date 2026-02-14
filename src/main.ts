@@ -18,12 +18,21 @@ import {
   simpleDateDiff,
   wardrobeGood,
 } from "./lib";
-import { $familiar, $item, $monster, $skill, $stat, get, have, set, sinceKolmafiaRevision } from "libram";
+import {
+  $familiar,
+  $item,
+  $monster,
+  $skill,
+  $stat,
+  get,
+  have,
+  set,
+  sinceKolmafiaRevision,
+} from "libram";
 import { Engine } from "./engine/engine";
 import { Args, getTasks } from "grimoire-kolmafia";
 import { Task } from "./engine/task";
 import { HPQuest, MoxieQuest, MuscleQuest, MysticalityQuest } from "./tasks/stat";
-import { earlyLevelingQuest } from "./tasks/earlyleveling";
 import { LevelingQuest } from "./tasks/leveling";
 import { CoilWireQuest } from "./tasks/coilwire";
 import { RunStartQuest } from "./tasks/runstart";
@@ -91,7 +100,6 @@ export function main(command?: string): void {
 
   const tasks: Task[] = getTasks([
     RunStartQuest,
-    earlyLevelingQuest,
     CoilWireQuest,
     LevelingQuest,
     swapMainStatTest ? MoxieQuest : MuscleQuest,
@@ -118,6 +126,7 @@ export function main(command?: string): void {
       }
       if (task.ready !== undefined && !task.ready()) throw `Task ${task.name} is not ready`;
       engine.execute(task);
+      print(`Adventures used: ${turnsPlayed()}`, "purple");
     }
 
     logTestCompletion();

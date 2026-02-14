@@ -27,15 +27,11 @@ import {
 } from "libram";
 import { Quest } from "../engine/task";
 import {
-  checkValue,
-  computeHotRes,
-  haveLoathingIdol,
   logTestSetup,
   reagentBalancerEffect,
   reagentBalancerItem,
   shrugAT,
   tryAcquiringEffect,
-  useLoathingIdol,
 } from "../lib";
 import { args } from "../args";
 
@@ -130,24 +126,6 @@ export const MuscleQuest: Quest = {
           $effect`Triple-Sized`,
         ];
         usefulEffects.forEach((ef) => tryAcquiringEffect(ef, true));
-
-        if (
-          CommunityService.Muscle.turnsSavedBy($effect`Purity of Spirit`) >= 7 &&
-          have($skill`Summon Clip Art`) &&
-          get("tomeSummons") === 0 &&
-          args.skipbt
-        ) {
-          create($item`cold-filtered water`, 1);
-          use($item`cold-filtered water`, 1);
-          print("We used a cold-filtered water, which is bad!");
-        }
-
-        if (
-          CommunityService.Muscle.turnsSavedBy($effect`Hulkien`) >= 5 &&
-          have($item`Eight Days a Week Pill Keeper`) &&
-          checkValue("Pillkeeper", CommunityService.Muscle.actualCost() - 1)
-        )
-          tryAcquiringEffect($effect`Hulkien`);
       },
       do: (): void => {
         const maxTurns = args.musclelimit;
@@ -215,24 +193,6 @@ export const MysticalityQuest: Quest = {
           get("yourFavoriteBirdMods").includes("Mysticality Percent")
         )
           useSkill($skill`Visit your Favorite Bird`);
-
-        if (
-          CommunityService.Mysticality.actualCost() >= 7 &&
-          have($skill`Summon Clip Art`) &&
-          get("tomeSummons") === 0 &&
-          args.skipbt
-        ) {
-          create($item`cold-filtered water`, 1);
-          use($item`cold-filtered water`, 1);
-          print("We used a cold-filtered water, which is bad!");
-        }
-
-        if (
-          CommunityService.Mysticality.actualCost() >= 5 &&
-          have($item`Eight Days a Week Pill Keeper`) &&
-          checkValue("Pillkeeper", CommunityService.Mysticality.actualCost() - 1)
-        )
-          tryAcquiringEffect($effect`Hulkien`);
       },
       do: (): void => {
         const maxTurns = args.myslimit;
@@ -261,35 +221,6 @@ export const MysticalityQuest: Quest = {
 export const MoxieQuest: Quest = {
   name: "Moxie",
   tasks: [
-    {
-      // This is also useful for the BoozeDrop test, but we can grab the +10%mox here first
-      name: "High Heels",
-      completed: () =>
-        have($item`red-soled high heels`) ||
-        !have($item`2002 Mr. Store Catalog`) ||
-        CommunityService.Moxie.isDone(),
-      do: (): void => {
-        if (!have($item`Letter from Carrie Bradshaw`)) {
-          buy($coinmaster`Mr. Store 2002`, 1, $item`Letter from Carrie Bradshaw`);
-        }
-        withChoice(1506, 3, () => use($item`Letter from Carrie Bradshaw`));
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Loathing Idol Microphone",
-      completed: () =>
-        have($effect`Poppy Performance`) ||
-        !have($item`2002 Mr. Store Catalog`) ||
-        CommunityService.Moxie.isDone(),
-      do: (): void => {
-        if (!haveLoathingIdol()) {
-          buy($coinmaster`Mr. Store 2002`, 1, $item`Loathing Idol Microphone`);
-        }
-        withChoice(1505, 1, () => useLoathingIdol());
-      },
-      limit: { tries: 1 },
-    },
     {
       name: "Test",
       completed: () => CommunityService.Moxie.isDone(),
@@ -324,31 +255,12 @@ export const MoxieQuest: Quest = {
         ];
         usefulEffects.forEach((ef) => tryAcquiringEffect(ef, true));
 
-        if (
-          CommunityService.Moxie.actualCost() > 1 &&
-          have($item`pocket maze`) &&
-          !have($effect`Amazing`) &&
-          computeHotRes(false) <= 1
-        )
-          use($item`pocket maze`);
-
-        if (
-          CommunityService.Moxie.actualCost() >= 7 &&
-          have($skill`Summon Clip Art`) &&
-          get("tomeSummons") === 0 &&
-          args.skipbt
-        ) {
-          create($item`cold-filtered water`, 1);
-          use($item`cold-filtered water`, 1);
-          print("We used a cold-filtered water, which is bad!");
+        if (CommunityService.Moxie.actualCost() > 1) {
+          if (!have($item`Letter from Carrie Bradshaw`)) {
+            buy($coinmaster`Mr. Store 2002`, 1, $item`Letter from Carrie Bradshaw`);
+          }
+          withChoice(1506, 3, () => use($item`Letter from Carrie Bradshaw`));
         }
-
-        if (
-          CommunityService.Moxie.actualCost() >= 5 &&
-          have($item`Eight Days a Week Pill Keeper`) &&
-          checkValue("Pillkeeper", CommunityService.Moxie.actualCost() - 1)
-        )
-          tryAcquiringEffect($effect`Hulkien`);
       },
       do: (): void => {
         const maxTurns = args.moxielimit;

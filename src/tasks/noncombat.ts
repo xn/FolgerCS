@@ -1,57 +1,28 @@
 import { Quest } from "../engine/task";
-import {
-  buy,
-  cliExecute,
-  Effect,
-  equip,
-  myMaxhp,
-  print,
-  restoreHp,
-  restoreMp,
-  runChoice,
-  useSkill,
-  visitUrl,
-} from "kolmafia";
+import { buy, cliExecute, Effect, equip, print, useSkill } from "kolmafia";
 import {
   $effect,
   $familiar,
   $item,
   $skill,
   $slot,
-  clamp,
   CommunityService,
   get,
   have,
   uneffect,
 } from "libram";
-import { checkTurnSave, checkValue, logTestSetup, tryAcquiringEffect, wishFor } from "../lib";
-import { CombatStrategy } from "grimoire-kolmafia";
-import Macro from "../combat";
+import { logTestSetup, tryAcquiringEffect } from "../lib";
+
 import { drive } from "libram/dist/resources/2017/AsdonMartin";
 import { args } from "../args";
-import { baseOutfit, unbreakableUmbrella } from "../engine/outfit";
 
-const familiar = have($familiar`peace turkey`) ? $familiar`peace turkey` : $familiar`disgeist`;
-const cap = familiar === $familiar`peace turkey` ? 50 : 75;
+const familiar = have($familiar`Peace Turkey`) ? $familiar`Peace Turkey` : $familiar`Disgeist`;
+const cap = familiar === $familiar`Peace Turkey` ? 50 : 75;
 
 export const NoncombatQuest: Quest = {
   name: "Noncombat",
   completed: () => CommunityService.Noncombat.isDone(),
   tasks: [
-    {
-      name: "Use Shadow Lodestone",
-      ready: () => have($item`Rufus's shadow lodestone`),
-      completed: () => have($effect`Shadow Waters`),
-      do: (): void => {
-        visitUrl("place.php?whichplace=town_right&action=townright_shadowrift");
-        runChoice(2);
-      },
-      choices: {
-        1500: 2,
-      },
-      combat: new CombatStrategy().macro(Macro.abort()),
-      limit: { tries: 1 },
-    },
     {
       name: "Favorite Bird (NC)",
       completed: () =>
@@ -81,37 +52,6 @@ export const NoncombatQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      name: "Cincho: Party Soundtrack",
-      completed: () =>
-        have($effect`Party Soundtrack`) || !have($item`Cincho de Mayo`) || get("_cinchUsed") >= 40,
-      do: (): void => {
-        equip($slot`acc3`, $item`Cincho de Mayo`);
-        useSkill($skill`Cincho: Party Soundtrack`);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "God Lobster",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        restoreMp(50);
-      },
-      completed: () =>
-        get("_godLobsterFights") >= 3 ||
-        !have($familiar`God Lobster`) ||
-        !have($item`God Lobster's Ring`),
-      do: () => visitUrl("main.php?fightgodlobster=1"),
-      combat: new CombatStrategy().macro(Macro.default(false)),
-      choices: { 1310: 1 }, // Get xp on last fight
-      outfit: () => ({
-        ...baseOutfit(),
-        famequip: $item`God Lobster's Ring`,
-        familiar: $familiar`God Lobster`,
-      }),
-      limit: { tries: 3 },
-    },
-    {
       name: "Test",
       completed: () => CommunityService.Noncombat.isDone(),
       prepare: (): void => {
@@ -134,7 +74,7 @@ export const NoncombatQuest: Quest = {
           $effect`The Sonata of Sneakiness`,
           $effect`Feeling Sneaky`,
           $effect`Ultra-Soft Steps`,
-          $effect`Hiding from Seekers`,
+          $effect`Hiding From Seekers`,
 
           // Famwt for Disgeist
           $effect`Blood Bond`,
@@ -149,20 +89,13 @@ export const NoncombatQuest: Quest = {
           !have($item`Porkpie-mounted popper`) &&
           !get("_fireworksShopHatBought")
         )
-          buy($item`porkpie-mounted popper`, 1);
+          buy($item`Porkpie-mounted popper`, 1);
 
         cliExecute(
-          `maximize -combat, 0.04 familiar weight ${cap} max, switch ${familiar}, switch left-hand man, switch disembodied hand, switch peace turkey -tie`
+          `maximize -raw combat rate, 0.04 familiar weight ${cap} max, switch ${familiar}, switch left-hand man, switch disembodied hand, switch peace turkey -tie`
         ); // To avoid maximizer bug, we invoke this once more
 
-        if (
-          checkValue($item`shady shades`, checkTurnSave("NonCombat", $effect`Throwing Some Shade`))
-        )
-          tryAcquiringEffect($effect`Throwing Some Shade`);
-
-        // If it saves us >= 6 turns, try using a wish
-        if (checkValue($item`pocket wish`, checkTurnSave("NonCombat", $effect`Disquiet Riot`)))
-          wishFor($effect`Disquiet Riot`);
+        tryAcquiringEffect($effect`Throwing Some Shade`);
       },
       do: (): void => {
         const maxTurns = args.noncomlimit;

@@ -11,19 +11,20 @@ export default class Macro extends StrictMacro {
     const macroHead = this.trySkill($skill`Curse of Weaksauce`)
       .trySkill($skill`Micrometeorite`)
       .trySkill($skill`Sing Along`)
+      .ifHolidayWanderer(Macro.banish())
       .externalIf(
         get("_cosmicBowlingSkillsUsed") < 1 && CommunityService.CoilWire.isDone(),
         Macro.trySkill($skill`Bowl Sideways`)
       )
       .trySkill($skill`Gulp Latte`)
-      .trySkill($skill`Surprisingly Sweet Stab`)
       .trySkill($skill`Surprisingly Sweet Slash`)
+      .trySkill($skill`Surprisingly Sweet Stab`)
       .if_(
         `!mpbelow ${mpCost($skill`Stuffed Mortar Shell`)}`,
         Macro.trySkill($skill`Stuffed Mortar Shell`)
       );
 
-    return (useCinch ? macroHead.trySkill($skill`Cincho: Confetti Extravaganza`) : macroHead)
+    return macroHead
       .while_(`!mpbelow ${damageSkill} && hasskill ${toInt(damageSkill)}`, Macro.skill(damageSkill))
       .while_(
         `!mpbelow ${mpCost($skill`Saucestorm`)} && hasskill ${toInt($skill`Saucestorm`)}`,
@@ -50,24 +51,20 @@ export default class Macro extends StrictMacro {
   }
 
   itemDrop(): Macro {
-    return (
-      Macro.if_(
-        $monster`sausage goblin`,
-        Macro.trySkill($skill`Bowl Straight Up`)
-          .trySkill($skill`Become a Bat`)
-          .default(false)
-      ),
-      Macro.if_(
-        $monster`fluffy bunny`,
-        Macro.trySkill($skill`Bowl Straight Up`)
-          .trySkill($skill`Become a Bat`)
-          .trySkill($skill`Feel Hatred`)
-          .trySkill($skill`Reflex Hammer`)
-          .trySkill($skill`Throw Latte on Opponent`)
-          .trySkill($skill`KGB tranquilizer dart`)
-          .trySkill($skill`Snokebomb`)
-      )
-    );
+    return Macro.if_(
+      $monster`sausage goblin`,
+      Macro.trySkill($skill`Bowl Straight Up`)
+        .trySkill($skill`Become a Bat`)
+        .default(false)
+    )
+      .trySkill($skill`Bowl Straight Up`)
+      .trySkill($skill`Become a Bat`)
+      .trySkill($skill`Feel Hatred`)
+      .trySkill($skill`Reflex Hammer`)
+      .trySkill($skill`Throw Latte on Opponent`)
+      .trySkill($skill`KGB tranquilizer dart`)
+      .trySkill($skill`Snokebomb`)
+      .runaway();
   }
 
   static itemDrop(): Macro {

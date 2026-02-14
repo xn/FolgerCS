@@ -21,11 +21,11 @@ export const args = Args.create(
     recap: Args.flag({ help: "Recap of today's run.", setting: "" }),
     motherclan: Args.string({
       help: `Name of the mother clan for your slime fighting needs`,
-      default: "",
+      default: "CSLoopers Unite",
     }),
     stickknifeoutfit: Args.string({
       help: `Name of the outfit that contains stick-knife, for stick-knife trick`,
-      default: "",
+      default: "stick-knife",
     }),
     fortifiedwine: Args.flag({
       help: `Do not grab the DFW lucky adventure (if you have numberology or are using skip-BT route)`,
@@ -49,7 +49,7 @@ export const args = Args.create(
     }),
     deepdish: Args.flag({
       help: `Skip Deep Dish of Legend`,
-      default: false,
+      default: true,
     }),
     latedeepdish: Args.flag({
       help: `Eat a deep dish, but only before the familiar test`,
@@ -57,19 +57,19 @@ export const args = Args.create(
     }),
     calzone: Args.flag({
       help: `Skip Calzone of Legend`,
-      default: false,
+      default: true,
     }),
     pizza: Args.flag({
       help: `Skip Pizza of Legend`,
-      default: false,
+      default: true,
     }),
     asdon: Args.flag({
       help: `Should we use Asdon Martin? Incompatible with Skipping Borrowed Time`,
-      default: false,
+      default: true,
     }),
     astralpils: Args.number({
       help: "How many astral pilsners should we save?",
-      default: 0,
+      default: 3,
     }),
     savepulls: Args.number({
       help: "How many pulls should we save?",
@@ -105,7 +105,7 @@ export const args = Args.create(
     }),
     savesnokebomb: Args.flag({
       help: `Should we save snokebombs for Inner Elf?`,
-      default: false,
+      default: true,
     }),
     skipbishop: Args.flag({
       help: `Save 3 Witchess fights for the Queen, King and Witch`,
@@ -193,11 +193,11 @@ export const args = Args.create(
     }),
     saverests: Args.number({
       help: `How many rests should we use (not save, use!)?`,
-      default: 0,
+      default: 30,
     }),
     savenumberology: Args.number({
       help: `How many numberology casts should we use (not save, use!)?`,
-      default: 0,
+      default: 3,
     }),
     savelimitedat: Args.flag({
       help: `Should we use limited Accordian Thief songs?`,
@@ -209,7 +209,7 @@ export const args = Args.create(
     }),
     savedeck: Args.flag({
       help: `Do not use Giant Growth or any other deck cheats`,
-      default: false,
+      default: true,
     }),
     savecyclops: Args.flag({
       help: `Do not get and use cyclops eyedrops`,
@@ -229,11 +229,11 @@ export const args = Args.create(
     }),
     dopullstest: Args.flag({
       help: `Automatically optimize and use excess pulls for good stuff?`,
-      default: false,
+      default: true,
     }),
     camelhat: Args.flag({
       help: `Use a box of familiar jacks to ensure camel is charged faster?`,
-      default: false,
+      default: true,
     }),
     skipbt: Args.flag({
       help: `Route around using borrowed time? Note this requires using at least one legendary pizza.`,
@@ -245,7 +245,7 @@ export const args = Args.create(
     }),
     doncfirst: Args.flag({
       help: `Should we automatically do the NonCombat test first? Assumes you cap NC without Shady Shades`,
-      default: false,
+      default: true,
     }),
     explicitlyexcludedefs: Args.string({
       help: `Effects that we should not acquire throughout the run.`,
@@ -253,7 +253,7 @@ export const args = Args.create(
     }),
     wardrobe: Args.flag({
       help: `Should we skip using the Wardrobe-O-Matic at level 15 automatically?`,
-      default: false,
+      default: true,
     }),
     explicitlyexcludedfams: Args.string({
       help: `Familiars that we should not use throughout the run.`,
@@ -261,23 +261,23 @@ export const args = Args.create(
     }),
     boozelimit: Args.number({
       help: `Set default booze test limit`,
-      default: 10,
+      default: 1,
     }),
     familiarlimit: Args.number({
       help: `Set default booze test limit`,
-      default: 42,
+      default: 24,
     }),
     hotlimit: Args.number({
       help: `Set default booze test limit`,
-      default: 10,
+      default: 1,
     }),
     noncomlimit: Args.number({
       help: `Set default nomcombat test limit`,
-      default: 10,
+      default: 1,
     }),
     spelldmglimit: Args.number({
       help: `Set default spell damage test limit`,
-      default: 42,
+      default: 18,
     }),
     moxielimit: Args.number({
       help: `Set default moxie test limit`,
@@ -297,7 +297,7 @@ export const args = Args.create(
     }),
     weaponlimit: Args.number({
       help: `Set default weapon damage test limit`,
-      default: 10,
+      default: 1,
     }),
     test: Args.flag({
       help: `Test new features`,

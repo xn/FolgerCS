@@ -77,6 +77,7 @@ export const freeFightResources: trackedResource[] = [
   new trackedResource("_godLobsterFights", "God Lobster", 3),
   new trackedResource("_speakeasyFreeFights", "Oliver's Place", 3),
   new trackedResource("_eldritchHorrorEvoked", "Eldritch Tentacle", 1),
+  new trackedResource("_cyberZone1Turns", "Cyber Zone 1", 10),
   new trackedResource("_sausageFights", "Sausage Goblins"),
 ];
 

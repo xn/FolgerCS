@@ -1,9 +1,9 @@
 import { Quest } from "../engine/task";
 import {
-  abort,
+  alliedRadio,
   autosell,
   buy,
-  chew,
+  canEquip,
   cliExecute,
   create,
   drink,
@@ -12,9 +12,8 @@ import {
   equip,
   equippedItem,
   getMonsters,
-  getWorkshed,
+  getPower,
   haveEffect,
-  holiday,
   inebrietyLimit,
   Item,
   itemAmount,
@@ -22,12 +21,11 @@ import {
   Location,
   mallPrice,
   maximize,
-  Monster,
   mpCost,
+  myAdventures,
   myBasestat,
   myClass,
-  myHash,
-  myHp,
+  myId,
   myInebriety,
   myLevel,
   myMaxhp,
@@ -36,18 +34,14 @@ import {
   myMp,
   myPrimestat,
   mySoulsauce,
+  numericModifier,
   print,
   putCloset,
-  refreshStatus,
   restoreHp,
   restoreMp,
   retrieveItem,
   runChoice,
-  storageAmount,
-  takeStorage,
-  toInt,
   toItem,
-  toSkill,
   toSlot,
   use,
   useFamiliar,
@@ -64,95 +58,69 @@ import {
   $items,
   $location,
   $monster,
-  $monsters,
   $skill,
   $slot,
   $stat,
   AutumnAton,
+  BloodCubicZirconia,
   clamp,
   CombatLoversLocket,
   ensureEffect,
   get,
-  getBanishedMonsters,
-  getKramcoWandererChance,
   have,
-  SongBoom,
+  set,
   SourceTerminal,
   sum,
-  TrainSet,
-  TunnelOfLove,
   uneffect,
   unequip,
-  Witchess,
-  withChoice,
 } from "libram";
 import { CombatStrategy } from "grimoire-kolmafia";
 import {
-  acquirePulls,
   boomBoxProfit,
   burnLibram,
-  //burnLibram,
-  camelFightsLeft,
-  checkPull,
   checkPurqoise,
   checkValue,
-  //chooseLibram,
-  computeCombatFrequency,
-  findMaxPull,
   forbiddenEffects,
-  fuelUp,
   generalStoreXpEffect,
-  getSynthExpBuff,
-  getValidComplexCandyPairs,
-  jacks,
-  mainStatMaximizerStr,
+  peridotChoice,
   reagentBalancerEffect,
   reagentBalancerIngredient,
   reagentBalancerItem,
   reagentBoosterEffect,
   reagentBoosterIngredient,
   reagentBoosterItem,
-  refillLatte,
   sellMiscellaneousItems,
   statToMaximizerString,
-  synthExpBuff,
   tryAcquiringEffect,
   useOffhandRemarkable,
-  wardrobeG,
 } from "../lib";
+import { baseOutfit, docBag, garbageShirt, unbreakableUmbrella } from "../engine/outfit";
+import Macro from "../combat";
+
+import { chooseRift } from "libram/dist/resources/2023/ClosedCircuitPayphone";
 import {
-  baseOutfit,
-  chooseFamiliar,
-  docBag,
-  garbageShirt,
-  unbreakableUmbrella,
-} from "../engine/outfit";
-import Macro, { haveFreeBanish, haveFreeKill } from "../combat";
-import { mapMonster } from "libram/dist/resources/2020/Cartography";
-import {
-  chooseQuest,
-  chooseRift,
-  rufusTarget,
-} from "libram/dist/resources/2023/ClosedCircuitPayphone";
-import { drive } from "libram/dist/resources/2017/AsdonMartin";
-import { cheatCard, getRemainingCheats } from "libram/dist/resources/2015/DeckOfEveryCard";
+  cheatCard,
+  getRemainingCheats,
+  getCardsSeen,
+} from "libram/dist/resources/2015/DeckOfEveryCard";
 import { args } from "../args";
+
 import {
-  canConfigure,
-  Cycle,
-  setConfiguration,
-  Station,
-} from "libram/dist/resources/2022/TrainSet";
+  discoveredFurniture,
+  FURNITURE_PIECES,
+  FurniturePiece,
+  getStats,
+  installedFurniture,
+  NEEDS,
+  rearrangesRemaining,
+  Result,
+  setFurniture,
+} from "libram/dist/resources/2025/Leprecondo";
 
 const primeStat = statToMaximizerString(myPrimestat());
 
-const useCinch = () => args.savecinch < 100 - get("_cinchUsed");
 const baseBoozes = $items`bottle of rum, boxed wine, bottle of gin, bottle of vodka, bottle of tequila, bottle of whiskey`;
-const freeFightMonsters: Monster[] = $monsters`Witchess Bishop, Witchess King, Witchess Witch, sausage goblin, Eldritch Tentacle`;
 const godLobsterChoice = () => (have($item`God Lobster's Ring`) ? 2 : 3);
-const godLobsterSave = () => computeCombatFrequency(false) === -95;
-
-const doBonusLeveling = () => wardrobeG || (have($item`meteorite fragment`) || have($item`meteorite earring`) || have($item`meteorite necklace`) || have($item`meteorite ring`))
 
 export function restoreMPEfficiently(): string {
   if (have($item`bat wings`) && get("_batWingsRestUsed", 0) < 11) return "Bat Wings";
@@ -165,12 +133,7 @@ export function restoreMPEfficiently(): string {
 }
 
 const mainStatStr = myPrimestat().toString();
-const LOVEquip =
-  myPrimestat() === $stat`Muscle`
-    ? "LOV Eardigan"
-    : myPrimestat() === $stat`Mysticality`
-    ? "LOV Epaulettes"
-    : "LOV Earring";
+
 const muscleList: Effect[] = [
   $effect`Seal Clubbing Frenzy`,
   $effect`Patience of the Tortoise`,
@@ -215,6 +178,12 @@ const statEffects =
     : moxieList;
 
 const usefulEffects: Effect[] = [
+  // ML
+  $effect`Pride of the Puffin`,
+  $effect`Drescher's Annoying Noise`,
+  //$effect`Ur-Kel's Aria of Annoyance`,
+  $effect`Misplaced Rage`,
+
   // Stats
   $effect`Big`,
   $effect`Feeling Excited`,
@@ -222,26 +191,22 @@ const usefulEffects: Effect[] = [
   $effect`substats.enh`,
   $effect`Broad-Spectrum Vaccine`,
   $effect`Pyrite Pride`,
-  $effect`Having a Ball`,
+  $effect`Having a Ball!`,
   // $effect`Think Win-Lose`,
   $effect`Confidence of the Votive`,
-  $effect`Song of Bravado`,
+  //$effect`Song of Bravado`,
   $effect`Cold as Nice`,
-
-  // ML
-  $effect`Pride of the Puffin`,
-  $effect`Drescher's Annoying Noise`,
-  $effect`Ur-Kel's Aria of Annoyance`,
-  $effect`Misplaced Rage`,
+  $effect`Ultraheart`,
 
   // Xp
-  $effect`Carol of the Thrills`,
+  //$effect`Carol of the Thrills`,
   $effect`Wisdom of Others`,
+  $effect`Best Pals`,
 
   // Songs
-  $effect`Stevedave's Shanty of Superiority`,
-  $effect`Ur-Kel's Aria of Annoyance`,
-  $effect`Aloysius' Antiphon of Aptitude`,
+  //$effect`Stevedave's Shanty of Superiority`,
+  //$effect`Ur-Kel's Aria of Annoyance`,
+  //$effect`Aloysius' Antiphon of Aptitude`,
 
   // Spell dmg
 ];
@@ -266,18 +231,6 @@ const wdmgEffects: Effect[] = [
   $effect`Song of the North`,
   $effect`Tenacity of the Snapper`,
 ];
-
-export function powerlevelingLocation(): Location {
-  if (get("neverendingPartyAlways")) return $location`The Neverending Party`;
-  else if (get("stenchAirportAlways") || get("_stenchAirportToday"))
-    return $location`Uncle Gator's Country Fun-Time Liquid Waste Sluice`;
-  else if (get("hotAirportAlways")) return $location`The SMOOCH Army HQ`;
-  else if (get("coldAirportAlways")) return $location`VYKEA`;
-  else if (get("sleazeAirportAlways")) return $location`Sloppy Seconds Diner`;
-  else if (get("spookyAirportAlways")) return $location`The Deep Dark Jungle`;
-
-  return $location`Uncle Gator's Country Fun-Time Liquid Waste Sluice`; // Default location
-}
 
 let _bestShadowRift: Location | null = null;
 export function bestShadowRift(): Location {
@@ -321,10 +274,34 @@ export const LevelingQuest: Quest = {
   name: "Leveling",
   completed: () =>
     get("csServicesPerformed").split(",").length > 1 ||
-    (have($effect`spit upon`) && have($item`short stack of pancakes`) && myBasestat(myPrimestat()) >= 200) ||
-    (get("_feelPrideUsed", 3) >= 3 && camelFightsLeft() === 0 && !haveFreeKill()) ||
-    (myLevel() >= 20 && get("_wardrobeUsed", false)),
+    (have($effect`Spit Upon`) &&
+      have($item`short stack of pancakes`) &&
+      myBasestat(myPrimestat()) >= 200),
   tasks: [
+    {
+      name: "Eat Magical Sausages",
+      ready: () => myAdventures() < 1 && have($item`magical sausage casing`),
+      completed: () => get("_sausagesMade") >= 1,
+      do: (): void => {
+        if (restoreMPEfficiently() === "Sausage") eat($item`magical sausage`, 1);
+        else {
+          create($item`magical sausage`, 1);
+          eat($item`magical sausage`, 1);
+        }
+      },
+      post: () => autosell($item`meat stack`, itemAmount($item`meat stack`)),
+      limit: { tries: 1 },
+    },
+    {
+      name: "Radio",
+      // eslint-disable-next-line libram/verify-constants
+      ready: () => have($item`Allied Radio Backpack`) && get("_alliedRadioDropsUsed", 0) < 3,
+      completed: () => get("_alliedRadioWildsunBoon", false),
+      do: () => {
+        alliedRadio("wildsun boon");
+      },
+      limit: { tries: 1 },
+    },
     {
       name: "LED Candle",
       completed: () => !have($item`LED candle`) || get("ledCandleMode", "") === "reading",
@@ -332,10 +309,65 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      name: "Cross Streams",
-      ready: () => have($item`protonic accelerator pack`),
-      completed: () => get("_streamsCrossed"),
-      do: () => cliExecute("crossstreams"),
+      name: "Configure Leprecondo",
+      completed: () =>
+        !have($item`Leprecondo`) ||
+        get("instant_skipLeprecondo", false) ||
+        rearrangesRemaining() <= 0 ||
+        installedFurniture().filter((furniture) => furniture !== "empty").length >=
+          Math.min(4, discoveredFurniture().length),
+      do: () => {
+        visitUrl("inv_use.php?whichitem=11861&which=f0&pwd"); // Update discovered furnitures
+
+        // Dictate the priority of the effects we want (starting from the most desirable)
+        const effectPriorityList = [
+          $effect`Your Days Are Numbed`,
+          $effect`Vicarious Sweat`,
+          $effect`Alone with Your Thoughts`,
+          $effect`Work Out Smarter, Not Harder`,
+          $effect`Moist Night's Sleep`,
+          $effect`Spacious Night's Sleep`,
+          $effect`Tired Muscles`,
+          ...$effects`Gym Bros, Well Stimulated, Wasting Time`.sort(
+            (a, b) =>
+              numericModifier(a, `${mainStatStr} Percent`) -
+              numericModifier(b, `${mainStatStr} Percent`)
+          ),
+          $effect`You Might Have Gotten Wet`,
+          $effect`Counter Intelligence`,
+          $effect`Good Night's Sleep`,
+          $effect`Sur La Table`,
+        ];
+
+        function getResultEffect(result: Result): Effect {
+          if (result instanceof Item) return $effect.none;
+          else if (result instanceof Array) return $effect.none;
+          else return result.effect;
+        }
+
+        function priorityValue(furniture: FurniturePiece): number {
+          if (furniture === FURNITURE_PIECES[0]) return 2000;
+          const furnitureStats = getStats(furniture);
+          const values = NEEDS.map((need) => {
+            if (!Object.keys(furnitureStats).includes(need)) return 1000;
+            const idx = effectPriorityList.indexOf(
+              getResultEffect(furnitureStats[need] ?? $item.none)
+            );
+            return idx >= 0 ? idx : 1000;
+          });
+          return Math.min(...values);
+        }
+
+        const availableFurnitures = discoveredFurniture();
+        availableFurnitures.sort((a, b) => priorityValue(a) - priorityValue(b)).slice(0, 4);
+
+        setFurniture(
+          availableFurnitures.at(0) ?? FURNITURE_PIECES[0],
+          availableFurnitures.at(1) ?? FURNITURE_PIECES[0],
+          availableFurnitures.at(2) ?? FURNITURE_PIECES[0],
+          availableFurnitures.at(3) ?? FURNITURE_PIECES[0]
+        );
+      },
       limit: { tries: 1 },
     },
     {
@@ -371,12 +403,29 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      name: "Soul Food",
-      ready: () => mySoulsauce() >= 5,
-      completed: () => mySoulsauce() < 5 || myMp() > myMaxmp() - 15 || !have($skill`Soul Food`),
-      do: (): void => {
-        while (mySoulsauce() >= 5 && myMp() <= myMaxmp() - 15) useSkill($skill`Soul Food`);
+      name: "Dog Love",
+      completed: () =>
+        !have($skill`Only Dogs Love a Drunken Sailor`) ||
+        have($effect`Only Dogs Love a Drunken Sailor`),
+      do: () => useSkill($skill`Only Dogs Love a Drunken Sailor`),
+      limit: { tries: 1 },
+    },
+    {
+      name: "BCZ Dial it up to 11",
+      completed: () =>
+        !BloodCubicZirconia.have() ||
+        BloodCubicZirconia.timesCast($skill`BCZ: Dial it up to 11`) > 0 ||
+        have($effect`Up To 11`),
+      do: () => {
+        useSkill($skill`BCZ: Dial it up to 11`);
+        tryAcquiringEffect($effect`Best Pals`, true);
+        tryAcquiringEffect($effect`Ultraheart`, true);
       },
+      outfit: {
+        acc1: $item`blood cubic zirconia`,
+        acc2: $item`Heartstone`,
+      },
+      limit: { tries: 1 },
     },
     {
       name: "Clan Shower",
@@ -441,188 +490,26 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
+      name: "Open Mayday",
+      ready: () => have($item`MayDay™ supply package`) && !args.savemayday,
+      completed: () => !have($item`MayDay™ supply package`),
+      do: (): void => {
+        use($item`MayDay™ supply package`);
+        if (have($item`space blanket`)) autosell($item`space blanket`, 1);
+      },
+      limit: { tries: 1 },
+    },
+    {
       name: "Extra Buffs",
       prepare: () => equip($item`April Shower Thoughts shield`),
       completed: () => have($effect`Thoughtful Empathy`),
       do: () => {
         visitUrl("inventory.php?action=shower&pwd");
-        if(doBonusLeveling()) {
-          visitUrl("shop.php?whichshop=showerthoughts");
-          visitUrl("shop.php?whichshop=showerthoughts&action=buyitem&quantity=1&whichrow=1581&pwd");
-          use($item`wet paper weights`);
-        }
+
         useSkill($skill`Disco Aerobics`);
         useSkill($skill`Patience of the Tortoise`);
         useSkill($skill`Empathy of the Newt`);
-        unequip($item`April Shower Thoughts shield`)
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Synth Exp Buff",
-      completed: () =>
-        !have($skill`Sweet Synthesis`) ||
-        args.synthxp ||
-        have(synthExpBuff) ||
-        getValidComplexCandyPairs().length === 0,
-      do: (): void => getSynthExpBuff(),
-      limit: { tries: 5 },
-    },
-    {
-      name: "Pull Deep Dish of Legend",
-      ready: () => !args.deepdish,
-      completed: () =>
-        checkPull($item`Deep Dish of Legend`) || have($effect`In the Depths`) || args.deepdish,
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        if (storageAmount($item`Deep Dish of Legend`) === 0) {
-          print("Uh oh! You do not seem to have a Deep Dish of Legend in Hagnk's", "red");
-          print("Consider pulling something to make up for the turngen and 300%mus,", "red");
-          print(
-            "then type 'set instant_skipDeepDishOfLegend=true' before re-running instantsccs",
-            "red"
-          );
-        }
-        takeStorage($item`Deep Dish of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Calzone of Legend",
-      completed: () =>
-        checkPull($item`Calzone of Legend`) || have($effect`In the 'zone zone!`) || args.calzone,
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        if (storageAmount($item`Calzone of Legend`) === 0) {
-          print("Uh oh! You do not seem to have a Calzone of Legend in Hagnk's", "red");
-          print(
-            "Consider pulling something to make up for the turngen and 300%myst (e.g. a roasted vegetable focaccia),",
-            "red"
-          );
-          print(
-            "then type 'set instant_skipCalzoneOfLegend=true' before re-running instantsccs",
-            "red"
-          );
-        }
-        takeStorage($item`Calzone of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Pizza of Legend",
-      completed: () =>
-        checkPull($item`Pizza of Legend`) || have($effect`Endless Drool`) || args.pizza,
-      do: (): void => {
-        if (storageAmount($item`Pizza of Legend`) === 0) {
-          print("Uh oh! You do not seem to have a Pizza of Legend in Hagnk's", "red");
-          print("Consider pulling something to make up for the turngen and 300%mox,", "red");
-          print(
-            "then type 'set instant_skipPizzaOfLegend=true' before re-running instantsccs",
-            "red"
-          );
-        }
-        takeStorage($item`Pizza of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Some Everything",
-      ready: () => args.dopullstest,
-      prepare: () =>
-        $items`tobiko marble soda, fudge-shaped hole in space-time, ${jacks.name}`.forEach((item) =>
-          acquirePulls(item)
-        ),
-      completed: () => 5 - get("_roninStoragePulls").split(",").length <= args.savepulls,
-      do: (): void => {
-        let i = 5 - args.savepulls - get("_roninStoragePulls").split(",").length;
-        while (i < 5) {
-          const maxPullItem = findMaxPull();
-          if (maxPullItem) takeStorage(maxPullItem, 1);
-          else print("Hmmm, seems like we don't have anything to pull.");
-          i++;
-        }
-      },
-      limit: { tries: 4 },
-    },
-    {
-      name: "Pull Some Jacks",
-      ready: () => args.dopulls,
-      completed: () =>
-        have($skill`Summon Clip Art`) ||
-        !have($familiar`Comma Chameleon`) ||
-        have($item`box of Familiar Jacks`) ||
-        checkPull($item`box of Familiar Jacks`),
-      do: (): void => {
-        takeStorage($item`box of Familiar Jacks`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Buddy Bjorn",
-      ready: () => args.dopulls,
-      completed: () => checkPull($item`Buddy Bjorn`),
-      do: (): void => {
-        takeStorage($item`Buddy Bjorn`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Stick-Knife",
-      ready: () => args.dopulls,
-      completed: () => checkPull($item`Stick-Knife of Loathing`),
-      do: (): void => {
-        takeStorage($item`Stick-Knife of Loathing`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Repaid Diaper",
-      ready: () => args.dopulls,
-      completed: () =>
-        checkPull($item`Great Wolf's beastly trousers`) || checkPull($item`repaid diaper`),
-      do: (): void => {
-        takeStorage($item`repaid diaper`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Beastly Trousers",
-      ready: () => args.dopulls,
-      completed: () =>
-        checkPull($item`Great Wolf's beastly trousers`) || have($item`astral trousers`),
-      do: (): void => {
-        takeStorage($item`Great Wolf's beastly trousers`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Staff of Simering Hatred",
-      ready: () => args.dopulls,
-      completed: () => checkPull($item`Staff of Simmering Hatred`),
-      do: (): void => {
-        takeStorage($item`Staff of Simmering Hatred`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Tobiko Marble Soda",
-      ready: () => args.dopulls,
-      completed: () => checkPull($item`tobiko marble soda`),
-      do: (): void => {
-        takeStorage($item`tobiko marble soda`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Pull Chlamys",
-      ready: () => args.dopulls && computeCombatFrequency(false) > -100,
-      completed: () => checkPull($item`chalk chlamys`),
-      do: (): void => {
-        takeStorage($item`chalk chlamys`, 1);
+        unequip($item`April Shower Thoughts shield`);
       },
       limit: { tries: 1 },
     },
@@ -644,40 +531,15 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      name: "Grab Green Mana",
-      ready: () => have($item`Deck of Every Card`),
-      completed: () =>
-        getRemainingCheats() <= 2 ||
-        args.savedeck ||
-        have($effect`Giant Growth`) ||
-        !have($skill`Giant Growth`),
-      do: (): void => {
-        cheatCard("Forest");
-      },
-      limit: { tries: 1 },
+      name: `Cheat At Cards: Forest`,
+      completed: () => getCardsSeen().includes("Forest"),
+      ready: () => getRemainingCheats() > 0,
+      do: () => cheatCard("Forest"),
     },
     {
-      name: "Pull Daypass",
-      completed: () =>
-        powerlevelingLocation() !== $location`Uncle Gator's Country Fun-Time Liquid Waste Sluice` ||
-        5 - get("_roninStoragePulls").split(",").length >= args.savepulls ||
-        get("stenchAirportAlways") ||
-        get("_stenchAirportToday"),
-      do: (): void => {
-        if (storageAmount($item`one-day ticket to Dinseylandfill`) === 0) {
-          print(
-            "Uh oh! You do not seem to have a one-day ticket to Dinseylandfill in Hagnk's",
-            "red"
-          );
-          print(
-            "Try to purchase one from the mall with your meat from Hagnk's before re-running instantsccs",
-            "red"
-          );
-        }
-        takeStorage($item`one-day ticket to Dinseylandfill`, 1);
-        use($item`one-day ticket to Dinseylandfill`, 1);
-      },
-      limit: { tries: 1 },
+      name: "Sell Mickey Mantle",
+      completed: () => !have($item`1952 Mickey Mantle card`),
+      do: () => autosell(1, $item`1952 Mickey Mantle card`),
     },
     {
       name: "Use Ten-Percent Bonus",
@@ -702,138 +564,6 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      name: "Restore mp",
-      completed: () => get("timesRested") >= args.saverests || myMp() >= Math.min(50, myMaxmp()),
-      prepare: (): void => {
-        if (have($item`Newbiesport™ tent`)) use($item`Newbiesport™ tent`);
-        sellMiscellaneousItems();
-      },
-      do: (): void => {
-        if (myMeat() >= 2000) {
-          restoreMp(50);
-        }
-        if (get("chateauAvailable")) {
-          visitUrl("place.php?whichplace=chateau&action=chateau_restbox");
-        } else if (get("getawayCampsiteUnlocked")) {
-          visitUrl("place.php?whichplace=campaway&action=campaway_tentclick");
-        } else {
-          visitUrl("campground.php?action=rest");
-        }
-      },
-      outfit: { modifier: "myst, mp, -tie" },
-    },
-    {
-      name: "Alice Army",
-      completed: () => get("grimoire3Summons") > 0 || !have($skill`Summon Alice's Army Cards`),
-      do: () => useSkill($skill`Summon Alice's Army Cards`),
-      limit: { tries: 1 },
-    },
-    {
-      name: "Confiscator's Grimoire",
-      completed: () =>
-        get("_grimoireConfiscatorSummons") > 0 || !have($skill`Summon Confiscated Things`),
-      do: () => useSkill($skill`Summon Confiscated Things`),
-      limit: { tries: 1 },
-    },
-    {
-      name: "Eat Calzone",
-      completed: () => get("calzoneOfLegendEaten") || !have($item`Calzone of Legend`),
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        eat($item`Calzone of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Eat Deep Dish",
-      completed: () =>
-        get("deepDishOfLegendEaten") || !have($item`Deep Dish of Legend`) || args.latedeepdish,
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        if (have($item`familiar scrapbook`)) {
-          equip($item`familiar scrapbook`);
-        }
-        eat($item`Deep Dish of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Eat Pizza",
-      completed: () => get("pizzaOfLegendEaten") || !have($item`Pizza of Legend`),
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        if (have($item`familiar scrapbook`)) {
-          equip($item`familiar scrapbook`);
-        }
-        eat($item`Pizza of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Cast Prevent Scurvy",
-      completed: () => !have($skill`Prevent Scurvy and Sobriety`) || get("_preventScurvy"),
-      prepare: () => restoreMp(mpCost($skill`Prevent Scurvy and Sobriety`)),
-      do: () => useSkill($skill`Prevent Scurvy and Sobriety`),
-      limit: { tries: 1 },
-    },
-    {
-      name: "Cast Perfect Freeze",
-      completed: () =>
-        !have($skill`Perfect Freeze`) || get("_perfectFreezeUsed") || args.perfectfreeze,
-      prepare: () => restoreMp(mpCost($skill`Perfect Freeze`)),
-      do: () => useSkill($skill`Perfect Freeze`),
-      limit: { tries: 1 },
-    },
-    {
-      name: "Drink Perfect Drink",
-      completed: () =>
-        myInebriety() >= 3 ||
-        !have($item`perfect ice cube`) ||
-        !baseBoozes.some((it) => have(it)) ||
-        args.perfectfreeze,
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        tryAcquiringEffect($effect`Ode to Booze`);
-        const baseBooze = baseBoozes.filter((it) => have(it))[0];
-        let booze;
-        switch (baseBooze) {
-          case $item`bottle of vodka`:
-            booze = $item`perfect cosmopolitan`;
-            break;
-          case $item`bottle of whiskey`:
-            booze = $item`perfect old-fashioned`;
-            break;
-          case $item`boxed wine`:
-            booze = $item`perfect mimosa`;
-            break;
-          case $item`bottle of rum`:
-            booze = $item`perfect dark and stormy`;
-            break;
-          case $item`bottle of tequila`:
-            booze = $item`perfect paloma`;
-            break;
-          case $item`bottle of gin`:
-            booze = $item`perfect negroni`;
-            break;
-          default:
-            break;
-        }
-        if (booze) {
-          create(booze, 1);
-          drink(booze, 1);
-        }
-      },
-      limit: { tries: 1 },
-    },
-    {
       name: "Consult Fortune Teller",
       completed: () => get("_clanFortuneBuffUsed") || args.savefortune,
       do: () => cliExecute(`fortune buff ${statToMaximizerString(myPrimestat())}`),
@@ -849,6 +579,336 @@ export const LevelingQuest: Quest = {
       do: () => ensureEffect(generalStoreXpEffect),
     },
     {
+      name: "Bakery Pledge",
+      prepare: (): void => {
+        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
+        restoreMp(50);
+        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
+        docBag();
+        restoreMp(50);
+      },
+      ready: () => !get("snojoAvailable"),
+      completed: () =>
+        have($effect`Citizen of a Zone`) ||
+        !have($familiar`Patriotic Eagle`) ||
+        get("_citizenZone").includes("Madness") ||
+        ((get("_shatteringPunchUsed") >= 3 || !have($skill`Shattering Punch`)) &&
+          (get("_gingerbreadMobHitUsed") || !have($skill`Gingerbread Mob Hit`))),
+      do: $location`Madness Bakery`,
+      combat: new CombatStrategy().macro(
+        Macro.trySkill($skill`%fn, let's pledge allegiance to a Zone`)
+          .trySkill($skill`Chest X-Ray`)
+          .trySkill($skill`Gingerbread Mob Hit`)
+          .trySkill($skill`Shattering Punch`)
+          .default()
+      ),
+      outfit: () => ({
+        shirt: $item`Jurassic Parka`,
+        familiar: $familiar`Patriotic Eagle`,
+        modes: { parka: "spikolodon" },
+      }),
+      post: (): void => {
+        sellMiscellaneousItems();
+        boomBoxProfit();
+      },
+      limit: { tries: 2 },
+    },
+    {
+      name: "Sept-ember Mouthwash",
+      prepare: () => {
+        const effects: Effect[] = [
+          $effect`Elemental Saucesphere`,
+          $effect`Scarysauce`,
+          $effect`Scariersauce`,
+          // eslint-disable-next-line libram/verify-constants
+          $effect`Feel Peaceful`,
+          $effect`Astral Shell`,
+        ];
+        effects.forEach((ef) => tryAcquiringEffect(ef));
+      },
+      completed: () =>
+        !have($item`Sept-Ember Censer`) || have($item`bembershoot`) || args.saveembers,
+      do: (): void => {
+        if (!have($effect`Hammertime`)) {
+          if (!have($item`too legit potion`)) create($item`too legit potion`);
+          use($item`too legit potion`);
+        }
+        if (!have($effect`Hammertime`)) throw new Error("Failed to get Hammertime!");
+        // Saber a camel
+        if (
+          have($familiar`Melodramedary`) &&
+          have($item`Fourth of May Cosplay Saber`) &&
+          !get("_entauntaunedToday")
+        ) {
+          const weapon = equippedItem($slot`weapon`);
+          useFamiliar($familiar`Melodramedary`);
+          equip($item`Fourth of May Cosplay Saber`);
+          visitUrl("/main.php?action=camel");
+          runChoice(1);
+          useFamiliar($familiar`Exotic Parrot`);
+          equip(weapon);
+        }
+
+        if (!have($effect`Cold as Nice`) && have($item`Beach Comb`))
+          tryAcquiringEffect($effect`Cold as Nice`);
+
+        // Grab Embers
+        visitUrl("shop.php?whichshop=september");
+
+        // Grab Bembershoot
+        visitUrl(`shop.php?whichshop=september&action=buyitem&quantity=1&whichrow=1516&pwd`);
+
+        // Grab Mouthwashes
+        visitUrl("shop.php?whichshop=september&action=buyitem&quantity=3&whichrow=1512&pwd");
+
+        cliExecute(`maximize ${primeStat} experience percent, switch left-hand man`);
+
+        // Re-maximize cold res after getting bembershoots
+        cliExecute(
+          "maximize cold res, switch left-hand man, switch exotic parrot, switch Cooler Yeti"
+        );
+
+        const result = maximize("cold res", 0, 0, true, true);
+
+        // Find shirt-specific equipment
+        const shirt = result.find(
+          (action) => action.command.includes("equip") && toSlot(action.item) === $slot`shirt`
+        );
+
+        // Calculate totalScore and shirtScore
+        const totalScore = result.reduce((sum, item) => sum + item.score, 0);
+        const shirtScore = shirt ? shirt.score : 0;
+
+        // Calculate xpGain and shirtSwap
+        const xpGain = 7 * totalScore ** 1.7;
+        const shirtSwap = 7 * (totalScore - shirtScore) ** 1.7 * 1.25;
+
+        if (!have($item`troutsers`)) {
+          throw "No Troutsers";
+        }
+        equip($item`troutsers`); // Ensure we have the trousers equipped
+        equip($item`prismatic beret`);
+
+        use($item`Mmm-brr! brand mouthwash`, 1);
+      },
+      limit: { tries: 1 },
+      outfit: () => ({
+        modifier: `10 cold res, 1 ${primeStat} experience percent, 0.2 familiar weight, switch Cooler Yeti, switch exotic parrot, switch left-hand man`,
+        modes: { parka: "kachungasaur", retrocape: ["vampire", "hold"] },
+        hat: $item`prismatic beret`,
+        pants: $item`troutsers`,
+      }),
+    },
+    {
+      name: "Racecar Bob",
+      completed: () => have($item`mesh cap`),
+      do: (): void => {
+        CombatLoversLocket.reminisce($monster`Racecar Bob`);
+      },
+      outfit: () => ({
+        ...baseOutfit(),
+        shirt: $item`Jurassic Parka`,
+        modes: { parka: "dilophosaur" },
+        familiar: $familiar`Homemade Robot`,
+        famequip: $item`Toy Cupid bow`,
+      }),
+      combat: new CombatStrategy().macro(
+        Macro.trySkill($skill`Feel Envy`)
+          .trySkill($skill`Shattering Punch`)
+          .abort()
+      ),
+      limit: { tries: 1 },
+    },
+    {
+      name: "Punk Rock Giant Spit",
+      completed: () => have($item`punk rock jacket`),
+      do: (): void => {
+        CombatLoversLocket.reminisce($monster`Punk Rock Giant`);
+      },
+      outfit: () => ({
+        ...baseOutfit(),
+        shirt: $item`Jurassic Parka`,
+        modes: { parka: "dilophosaur" },
+        familiar: $familiar`Homemade Robot`,
+        famequip: $item`Toy Cupid bow`,
+      }),
+      combat: new CombatStrategy().macro(Macro.trySkill($skill`Spit jurassic acid`).abort()),
+      limit: { tries: 1 },
+    },
+    {
+      name: "Beret",
+      completed: () => get("_beretBuskingUses", 0) >= 5,
+      ready: () => canEquip($item`Great Wolf's beastly trousers`),
+      do: (): void => {
+        if (!have($item`punk rock jacket`)) {
+          throw new Error(
+            "You don't have the punk rock jacket, which is required for beret busking!"
+          );
+        }
+
+        if (!have($item`mesh cap`)) {
+          throw new Error("You don't have the mesh cap, which is required for beret busking!");
+        }
+
+        if (!have($effect`Hammertime`)) throw new Error("Failed to get Hammertime!");
+
+        unequip($slot`back`);
+        unequip($slot`weapon`);
+        unequip($slot`off-hand`);
+        unequip($slot`acc1`);
+        unequip($slot`acc2`);
+        unequip($slot`acc3`);
+
+        equip($slot`familiar`, $item`prismatic beret`);
+
+        if (
+          get("_beretBuskingUses", 0) === 0 // Cast 1: 820DA
+        ) {
+          equip($slot`hat`, $item`Apriling band helmet`); // 200DA
+          equip($slot`shirt`, $item`Stephen's lab coat`); // 120DA
+          equip($slot`pants`, $item`tearaway pants`); // 500DA
+        } else if (
+          get("_beretBuskingUses", 0) === 1 // Cast 2: 1260DA
+        ) {
+          equip($slot`hat`, $item`fuzzy earmuffs`); // 260DA
+          equip($slot`shirt`, $item`none`); // 160DA
+          equip($slot`pants`, $item`troutsers`); // 1000DA
+        } else if (
+          get("_beretBuskingUses", 0) === 2 // Cast 3: 1975DA
+        ) {
+          equip($slot`hat`, $item`mesh cap`); // 330DA
+          equip($slot`shirt`, $item`punk rock jacket`); // 145DA
+          equip($slot`pants`, $item`Great Wolf's beastly trousers`); // 1500DA
+        } else if (
+          get("_beretBuskingUses", 0) === 3 // Cast 4: 1300DA
+        ) {
+          equip($slot`hat`, $item`Apriling band helmet`); // 200DA
+          equip($slot`shirt`, $item`Jurassic Parka`); // 100DA
+          equip($slot`pants`, $item`troutsers`); // 1000DA
+        } else if (
+          get("_beretBuskingUses", 0) === 4 // Cast 5: 1300DA
+        ) {
+          equip($slot`hat`, $item`Apriling band helmet`); // 200DA
+          equip($slot`shirt`, $item`Jurassic Parka`); // 100DA
+          equip($slot`pants`, $item`troutsers`); // 1000DA
+        }
+
+        const hatDA =
+          getPower(equippedItem($slot`hat`)) * (1 + (have($skill`Tao of the Terrapin`) ? 1 : 0));
+        const shirtDA = getPower(equippedItem($slot`shirt`));
+        const pantsDA =
+          getPower(equippedItem($slot`pants`)) *
+          (1 + (have($skill`Tao of the Terrapin`) ? 1 : 0) + (have($effect`Hammertime`) ? 3 : 0));
+        print(`Beret Busk: ${get("_beretBuskingUses", 0) + 1}`);
+        print(
+          `Total: ${
+            hatDA + shirtDA + pantsDA
+          } - Hat: ${hatDA}, Shirt: ${shirtDA}, Pants: ${pantsDA}`
+        );
+
+        const currentBusks = get("_beretBuskingUses", 0);
+        visitUrl(`runskillz.php?action=Skillz&whichskill=7565&targetplayer=${myId()}&pwd`);
+        set("_beretBuskingUses", currentBusks + 1);
+      },
+      outfit: {
+        familiar: $familiar`Mad Hatrack`,
+      },
+      limit: { tries: 5 },
+    },
+    {
+      name: "Acquire Taffy",
+      completed: () => have($item`pulled blue taffy`, 4) || have($effect`Blue Swayed`),
+      prepare: () => {
+        burnLibram(250);
+        cliExecute("cast rest upside down");
+      },
+      do: () => {
+        burnLibram(250);
+      },
+      outfit: {
+        modifier: `mp, hp, switch left-hand man`,
+        back: $item`bat wings`,
+      },
+      limit: { tries: 11 },
+    },
+    {
+      name: "Taffied Up",
+      ready: () => have($item`pulled violet taffy`) || have($item`pulled orange taffy`),
+      completed: () => !(have($item`pulled violet taffy`) || have($item`pulled orange taffy`)),
+      do: () => {
+        //const blueTaffyCount = itemAmount($item`pulled blue taffy`);
+        const orangeTaffyCount = itemAmount($item`pulled orange taffy`);
+        const violetTaffyCount = itemAmount($item`pulled violet taffy`);
+        //use($item`pulled blue taffy`, blueTaffyCount);
+        use($item`pulled orange taffy`, orangeTaffyCount);
+        use($item`pulled violet taffy`, violetTaffyCount);
+      },
+      limit: { tries: 1 },
+    },
+    {
+      name: "Sept-ember Mouthwash post beret",
+      prepare: () => {
+        const effects: Effect[] = [
+          $effect`Elemental Saucesphere`,
+          $effect`Scarysauce`,
+          // eslint-disable-next-line libram/verify-constants
+          $effect`Feel Peaceful`,
+          $effect`Astral Shell`,
+        ];
+        effects.forEach((ef) => tryAcquiringEffect(ef));
+      },
+      completed: () => !have($item`Sept-Ember Censer`) || !have($item`Mmm-brr! brand mouthwash`),
+      do: (): void => {
+        cliExecute(`maximize ${primeStat} experience percent, switch left-hand man`);
+
+        // Re-maximize cold res after getting bembershoots
+        cliExecute(
+          "maximize cold res, switch left-hand man, switch Cooler Yeti, switch exotic parrot"
+        );
+
+        const result = maximize("cold res", 0, 0, true, true);
+
+        // Find shirt-specific equipment
+        const shirt = result.find(
+          (action) => action.command.includes("equip") && toSlot(action.item) === $slot`shirt`
+        );
+
+        // Calculate totalScore and shirtScore
+        const totalScore = result.reduce((sum, item) => sum + item.score, 0);
+        const shirtScore = shirt ? shirt.score : 0;
+
+        // Calculate xpGain and shirtSwap
+        const xpGain = 7 * totalScore ** 1.7;
+        const shirtSwap = 7 * (totalScore - shirtScore) ** 1.7 * 1.25;
+
+        equip($item`troutsers`); // Ensure we have the trousers equipped
+        equip($item`prismatic beret`);
+
+        equip($familiar`Shorter-Order Cook`, $item`none`);
+        cliExecute("familiar Cooler Yeti");
+        cliExecute("equip tiny stillsuiti");
+        use($item`Mmm-brr! brand mouthwash`, 2);
+        cliExecute("unequip tiny stillsuiti");
+        equip($familiar`Shorter-Order Cook`, $item`tiny stillsuit`);
+      },
+      limit: { tries: 1 },
+      outfit: () => ({
+        modifier: `10 cold res, 1 ${primeStat} experience percent, 0.2 familiar weight, switch Cooler Yeti, switch exotic parrot, switch left-hand man`,
+        modes: { parka: "kachungasaur", retrocape: ["vampire", "hold"] },
+        hat: $item`prismatic beret`,
+        pants: $item`troutsers`,
+      }),
+    },
+
+    {
+      name: "Cast Prevent Scurvy",
+      completed: () => !have($skill`Prevent Scurvy and Sobriety`) || get("_preventScurvy"),
+      prepare: () => restoreMp(mpCost($skill`Prevent Scurvy and Sobriety`)),
+      do: () => useSkill($skill`Prevent Scurvy and Sobriety`),
+      limit: { tries: 1 },
+    },
+
+    {
       name: "Buy Oversized Sparkler",
       ready: () => get("hasRange") && myMeat() >= 1000,
       prepare: (): void => {
@@ -860,23 +920,11 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      name: "Eat Pizza",
-      ready: () => have($effect`Ready to Eat`), // only eat this after we red rocket
-      completed: () => get("pizzaOfLegendEaten") || !have($item`Pizza of Legend`),
-      prepare: (): void => {
-        cliExecute(`maximize ${myPrimestat()} experience percent`);
-      },
-      do: (): void => {
-        eat($item`Pizza of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
       name: "Drink Astral Pilsners",
       ready: () => myLevel() >= 11,
       completed: () =>
         myInebriety() >= inebrietyLimit() ||
-        (!have($item`astral six-pack`) && itemAmount($item`astral pilsner`) <= args.astralpils),
+        (!have($item`astral six-pack`) && itemAmount($item`astral pilsner`) <= 5),
       prepare: (): void => {
         cliExecute(`maximize ${myPrimestat()} experience percent`);
         tryAcquiringEffect($effect`Ode to Booze`);
@@ -891,387 +939,19 @@ export const LevelingQuest: Quest = {
       },
       limit: { tries: 6 },
     },
-    {
-      name: "BoomBox Meat",
-      ready: () => have($item`Punching Potion`),
-      completed: () =>
-        SongBoom.song() === "Total Eclipse of Your Meat" || !have($item`SongBoom™ BoomBox`),
-      do: () => SongBoom.setSong("Total Eclipse of Your Meat"),
-      limit: { tries: 1 },
-    },
-    {
-      name: "Open Mayday",
-      ready: () => have($item`MayDay™ supply package`) && !args.savemayday,
-      completed: () => !have($item`MayDay™ supply package`),
-      do: (): void => {
-        use($item`MayDay™ supply package`);
-        if (have($item`space blanket`)) autosell($item`space blanket`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Driving Recklessly",
-      after: ["Open Mayday"],
-      ready: () => args.asdon,
-      completed: () => have($effect`Driving Recklessly`),
-      do: (): void => {
-        fuelUp();
-        drive($effect`Driving Recklessly`);
-      },
-      limit: { tries: 3 },
-    },
-    {
-      // Set up a pretty lit buff
-      name: "NEP Episode 2: The Prequel",
-      ready: () => get("noncombatForcerActive") && doBonusLeveling(),
-      completed: () => have($effect`Spiced Up`),
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-        garbageShirt();
-      },
-      do: $location`The Neverending Party`,
-      choices: {
-        1324: 2,
-        1326: 2,
-      },
-      combat: new CombatStrategy().macro(Macro.trySkill($skill`%fn, spit on me!`).kill()),
-      outfit: () => ({
-        ...baseOutfit(),
-      }),
-      limit: { tries: 2 },
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-    },
-        {
-      // This won't actually run until it's ready, but we put it here, early, so that when it's ready it can run
-      name: "Early Camel Spit",
-      ready: () =>
-        get("camelSpit") >= 100,
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      completed: () => have($effect`Spit Upon`),
-      do: $location`Noob Cave`,
-      choices: {
-        1094: 5,
-        1115: 6,
-        1322: 2,
-        1324: 5,
-        1326: 2,
-      },
-      combat: new CombatStrategy().macro(Macro.trySkill($skill`%fn, spit on me!`).trySkill($skill`Spring Away`).abort()),
-      outfit: () => ({
-        acc3: $item`spring shoes`,
-        shirt: $item`jurassic parka`,
-        familiar: $familiar`Melodramedary`,
-      }),
-      limit: { tries: 2 },
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-        refreshStatus();
-      },
-    },
-    {
-      name: "Ghost",
-      prepare: () => {
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-      },
-      completed: () => get("questPAGhost") === "unstarted",
-      ready: () =>
-        have($item`protonic accelerator pack`) &&
-        get("questPAGhost") !== "unstarted" &&
-        !!get("ghostLocation") &&
-        !have($effect`Meteor Showered`),
-      do: () => get("ghostLocation") ?? abort("Failed to identify ghost location"),
-      combat: new CombatStrategy().macro(
-        Macro.trySkill($skill`micrometeorite`)
-          .trySkill($skill`Shoot Ghost`)
-          .trySkill($skill`Shoot Ghost`)
-          .trySkill($skill`Shoot Ghost`)
-          .trySkill($skill`Trap Ghost`)
-      ),
-      outfit: () => ({
-        ...baseOutfit(true, false, $monster`ice woman`),
-        back: $item`protonic accelerator pack`,
-      }),
-    },
-    {
-      name: "Map Amateur Ninja",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        if (!have($effect`Everything Looks Blue`) && !have($item`blue rocket`)) {
-          if (myMeat() < 250) throw new Error("Insufficient Meat to purchase blue rocket!");
-          buy($item`blue rocket`, 1);
-        }
-        unbreakableUmbrella();
-        docBag();
-        restoreMp(50);
-        if (!have($effect`Everything Looks Red`) && !have($item`red rocket`)) {
-          if (myMeat() >= 250) buy($item`red rocket`, 1);
-        }
-      },
-      completed: () =>
-        !have($skill`Map the Monsters`) ||
-        get("_monstersMapped") >= 3 ||
-        have($item`li'l ninja costume`) ||
-        !have($familiar`Trick-or-Treating Tot`) ||
-        args.ninjamap,
-      do: () => mapMonster($location`The Haiku Dungeon`, $monster`amateur ninja`),
-      combat: new CombatStrategy().macro(
-        Macro.if_(
-          $monster`amateur ninja`,
-          Macro.tryItem($item`blue rocket`)
-            .tryItem($item`red rocket`)
-            .trySkill($skill`Chest X-Ray`)
-            .trySkill($skill`Gingerbread Mob Hit`)
-            .trySkill($skill`Shattering Punch`)
-            .default()
-        ).abort()
-      ),
-      outfit: () => ({
-        ...baseOutfit,
-        familiar: $familiar`Trick-or-Treating Tot`,
-      }),
-      post: (): void => {
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Free Fight Leafy Boys",
-      prepare: () => {
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-      },
-      ready: () => !have($effect`Shadow Affinity`),
-      completed: () => get("_leafMonstersFought", 0) >= 5 || !have($item`inflammable leaf`, 11),
-      do: (): void => {
-        visitUrl("campground.php?preaction=leaves");
-        visitUrl("choice.php?pwd&whichchoice=1510&option=1&leaves=11");
-      },
-      combat: new CombatStrategy().macro(Macro.trySkill($skill`spring growth spurt`).trySkill($skill`Tear Away your Pants!`).default()),
-      outfit: () => ({
-        ...baseOutfit(true, true, $monster`flaming leaflet`),
-        pants: have($item`tearaway pants`) ? $item`tearaway pants` : undefined,
-        acc3: have($item`spring shoes`) ? $item`spring shoes` : undefined,
-      }),
-      post: (): void => {
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 5 },
-    },
-    {
-      name: "ReConfigure Trainset",
-      ready: () => canConfigure(),
-      completed: () =>
-        args.asdon ||
-        !have($item`model train set`) ||
-        (getWorkshed() === $item`model train set` && !canConfigure()),
-      do: (): void => {
-        const offset = get("trainsetPosition") % 8;
-        const newStations: TrainSet.Station[] = [];
-        const statStation: Station = {
-          Muscle: Station.BRAWN_SILO,
-          Mysticality: Station.BRAIN_SILO,
-          Moxie: Station.GROIN_SILO,
-        }[myPrimestat().toString()];
-        const stations = [
-          Station.COAL_HOPPER, // double mainstat gain
-          statStation, // main stats
-          Station.VIEWING_PLATFORM, // all stats
-          Station.GAIN_MEAT, // meat
-          Station.TOWER_FIZZY, // mp regen
-          Station.TOWER_SEWAGE, // cold res
-          Station.WATER_BRIDGE, // +ML
-          Station.CANDY_FACTORY, // candies
-        ] as Cycle;
-        for (let i = 0; i < 8; i++) {
-          const newPos = (i + offset) % 8;
-          newStations[newPos] = stations[i];
-        }
-        setConfiguration(newStations as Cycle);
-        cliExecute("set _folgerSecondConfig = true");
-      },
-      limit: { tries: 5 },
-    },
-    {
-      name: "Eat Magical Sausages",
-      ready: () =>
-        restoreMPEfficiently() === "Sausage" || restoreMPEfficiently() === "Make Sausage",
-      completed: () =>
-        get("_sausagesMade") >= 23 ||
-        myMp() >= 75 ||
-        (restoreMPEfficiently() !== "Sausage" && restoreMPEfficiently() !== "Make Sausage"),
-      do: (): void => {
-        if (restoreMPEfficiently() === "Sausage") eat($item`magical sausage`, 1);
-        else {
-          create($item`magical sausage`, 1);
-          eat($item`magical sausage`, 1);
-        }
-      },
-      post: () => autosell($item`meat stack`, itemAmount($item`meat stack`)),
-      limit: { tries: 23 },
-    },
-    {
-      name: "Rest Upside Down",
-      ready: () => restoreMPEfficiently() === "Bat Wings",
-      completed: () => myMp() >= 75 || restoreMPEfficiently() !== "Bat Wings",
-      do: (): void => {
-        cliExecute("cast rest upside down");
-      },
-      outfit: { back: $item`bat wings` },
-      limit: { tries: 11 },
-    },
-    {
-      name: "Restore MP with Glowing Blue",
-      ready: () => restoreMPEfficiently() === "Blue Rocket",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        if (!have($effect`Everything Looks Blue`) && !have($item`blue rocket`)) {
-          if (myMeat() < 250) throw new Error("Insufficient Meat to purchase blue rocket!");
-          buy($item`blue rocket`, 1);
-        }
-        unbreakableUmbrella();
-        restoreMp(50);
-        if (!have($effect`Everything Looks Red`) && !have($item`red rocket`)) {
-          if (myMeat() >= 250) buy($item`red rocket`, 1);
-        }
-        sellMiscellaneousItems();
-      },
-      completed: () =>
-        have($effect`Everything Looks Blue`) ||
-        myMp() >= 75 ||
-        have($item`magical sausage`) ||
-        have($item`magical sausage casing`),
-      do: powerlevelingLocation(), // if your powerleveling location is the NEP you don't immediately get the MP regen
-      combat: new CombatStrategy().macro(
-        Macro.trySkill($skill`Curse of Weaksauce`)
-          .tryItem($item`blue rocket`)
-          .tryItem($item`red rocket`)
-          .default()
-      ),
-      outfit: () => baseOutfit(false),
-      post: () => sellMiscellaneousItems(),
-      choices: {
-        1094: 5,
-        1115: 6,
-        1322: 2,
-        1324: 2,
-        1326: 2,
-      },
-      limit: { tries: 2 },
-    },
-    {
-      name: "Restore MP with Glowing Blue (continued)",
-      ready: () => restoreMPEfficiently() === "Blue Rocket",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        restoreMp(50);
-        sellMiscellaneousItems();
-      },
-      // We need to spend at least 1adv to get the mp regen from Glowing Blue
-      // This is only an issue if our powerleveling zone is the NEP, since the previous fight would be free
-      completed: () =>
-        powerlevelingLocation() !== $location`The Neverending Party` ||
-        haveEffect($effect`Glowing Blue`) !== 10 ||
-        myMp() >= 75 ||
-        have($item`magical sausage`) ||
-        have($item`magical sausage casing`),
-      do: $location`The Dire Warren`,
-      outfit: () => baseOutfit(false),
-      combat: new CombatStrategy().macro(Macro.attack().repeat()),
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Get Rufus Quest",
-      completed: () => get("_shadowAffinityToday") || !have($item`closed-circuit pay phone`),
-      do: (): void => {
-        chooseQuest(() => 2);
-        if (holiday().includes("April Fool's Day")) visitUrl("questlog.php?which=7");
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Shadow Rift",
-      prepare: (): void => {
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        restoreMp(50);
-        sellMiscellaneousItems();
-        garbageShirt();
-        if (checkPurqoise(250)) autosell($item`porquoise`, 1);
-        if (!have($effect`Everything Looks Red`) && !have($item`red rocket`)) {
-          if (myMeat() >= 250) buy($item`red rocket`, 1);
-        }
-      },
-      completed: () =>
-        have($item`Rufus's shadow lodestone`) ||
-        (!have($effect`Shadow Affinity`) && get("encountersUntilSRChoice") !== 0) ||
-        !have($item`closed-circuit pay phone`),
-      do: bestShadowRift(),
-      combat: new CombatStrategy().macro(
-        Macro.tryItem($item`red rocket`)
-          .trySkill($skill`Gulp Latte`)
-          .trySkill($skill`Giant Growth`)
-          .trySkill($skill`Recall Facts: %phylum Circadian Rhythms`)
-          .default()
-      ),
-      outfit: () =>  ({...baseOutfit(true, false, $monster`shadow slab`)}),
-      post: (): void => {
-        if (have(rufusTarget() as Item)) {
-          withChoice(1498, 1, () => use($item`closed-circuit pay phone`));
-        }
-        if (restoreMPEfficiently() === "Refill Latte" && myMp() < 75) refillLatte();
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 12 },
-    },
-    {
-      name: "Run CyberRealm",
-      ready: () => have($item`server room key`) && have($skill`OVERCLOCK(10)`) && !args.savecyber,
-      prepare: () => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        restoreMp(50);
-        sellMiscellaneousItems();
-        garbageShirt();
-        if (checkPurqoise(250)) autosell($item`porquoise`, 1);
-        $effects`Astral Shell, Elemental Saucesphere, Scarysauce`.forEach((ef) => {
-          if (!have(ef)) useSkill(toSkill(ef));
-        });
-      },
-      completed: () =>
-        $location`Cyberzone 1`.turnsSpent >= 11 || toInt(get("_cyberZone1Turns")) >= 11,
-      choices: { 1545: 1, 1546: 1 },
-      do: $location`Cyberzone 1`,
-      combat: new CombatStrategy().macro(() =>
-        Macro.if_("!monsterphylum construct", Macro.default())
-          .skill($skill`Throw Cyber Rock`)
-          .repeat()
-      ),
-      limit: { tries: 11 },
-    },
+
+    // {
+    //   name: "Driving Recklessly",
+    //   after: ["Open Mayday"],
+    //   ready: () => args.asdon,
+    //   completed: () => have($effect`Driving Recklessly`),
+    //   do: (): void => {
+    //     fuelUp();
+    //     drive($effect`Driving Recklessly`);
+    //   },
+    //   limit: { tries: 3 },
+    // },
+
     {
       name: "Get Range",
       prepare: (): void => {
@@ -1319,118 +999,6 @@ export const LevelingQuest: Quest = {
       limit: { tries: 1 },
     },
     {
-      // This won't actually run until it's ready, but we put it here, early, so that when it's ready it can run
-      name: "Sept-ember Mouthwash",
-      ready: () => (have($familiar`Melodramedary`) ? have($effect`Spit Upon`) : true) && doBonusLeveling(),
-      prepare: () => {
-        const effects: Effect[] = [
-          $effect`Elemental Saucesphere`,
-          $effect`Scarysauce`,
-          $effect`Feel Peaceful`,
-          $effect`Astral Shell`,
-        ];
-        effects.forEach((ef) => tryAcquiringEffect(ef));
-      },
-      completed: () =>
-        !have($item`Sept-Ember Censer`) || have($item`bembershoot`) || args.saveembers,
-      do: (): void => {
-        // Saber a camel
-        if (
-          have($familiar`Melodramedary`) &&
-          have($item`Fourth of May Cosplay Saber`) &&
-          !get("_entauntaunedToday")
-        ) {
-          const weapon = equippedItem($slot`weapon`);
-          useFamiliar($familiar`Melodramedary`);
-          equip($item`Fourth of May Cosplay Saber`);
-          visitUrl("/main.php?action=camel");
-          runChoice(1);
-          useFamiliar($familiar`Exotic Parrot`);
-          equip(weapon);
-        }
-
-        if (!have($effect`Cold as Nice`) && have($item`Beach Comb`))
-          tryAcquiringEffect($effect`Cold as Nice`);
-
-        // Grab Embers
-        visitUrl("shop.php?whichshop=september");
-
-        // Grab Bembershoot
-        visitUrl(`shop.php?whichshop=september&action=buyitem&quantity=1&whichrow=1516&pwd`);
-
-        // Grab Mouthwashes
-        visitUrl("shop.php?whichshop=september&action=buyitem&quantity=3&whichrow=1512&pwd");
-
-        cliExecute(`maximize ${primeStat} experience percent, switch left-hand man`);
-
-        // Re-maximize cold res after getting bembershoots
-        cliExecute("maximize cold res, switch left-hand man, switch exotic parrot");
-
-        const result = maximize("cold res", 0, 0, true, true);
-
-        // Find shirt-specific equipment
-        const shirt = result.find(
-          (action) => action.command.includes("equip") && toSlot(action.item) === $slot`shirt`
-        );
-
-        // Calculate totalScore and shirtScore
-        const totalScore = result.reduce((sum, item) => sum + item.score, 0);
-        const shirtScore = shirt ? shirt.score : 0;
-
-        // Calculate xpGain and shirtSwap
-        const xpGain = 7 * totalScore ** 1.7;
-        const shirtSwap = 7 * (totalScore - shirtScore) ** 1.7 * 1.25;
-
-        // Equip LOV Eardigan if conditions are met
-        if (shirtSwap > xpGain && myPrimestat() === $stat`muscle` && have($item`LOV Eardigan`)) {
-          equip($item`LOV Eardigan`);
-        }
-
-        use($item`Mmm-brr! brand mouthwash`, 3);
-      },
-      limit: { tries: 1 },
-      outfit: () => ({
-        modifier: `10 cold res, 1 ${primeStat} experience percent, 0.2 familiar weight, switch exotic parrot, switch left-hand man`,
-        modes: { parka: "kachungasaur", retrocape: ["vampire", "hold"] },
-      }),
-    },
-    {
-      name: "Snojo",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        if (get("snojoSetting") === null) {
-          visitUrl("place.php?whichplace=snojo&action=snojo_controller");
-          runChoice(1);
-        }
-        unbreakableUmbrella();
-        garbageShirt();
-        restoreMp(50);
-      },
-      completed: () => get("_snojoFreeFights") >= 10 || !get("snojoAvailable"),
-      do: $location`The X-32-F Combat Training Snowman`,
-      combat: new CombatStrategy().macro(
-        Macro.if_(
-          "!haseffect Citizen of a Zone",
-          Macro.trySkill($skill`%fn, let's pledge allegiance to a Zone`)
-        )
-          .trySkill($skill`Recall Facts: %phylum Circadian Rhythms`)
-          .trySkill($skill`Gulp Latte`)
-          .default()
-      ),
-      outfit: () => ({
-        ...baseOutfit(true, false, $monster`X-32-F Combat Training Snowman`),
-        familiar: !have($effect`Citizen of a Zone`) ? $familiar`Patriotic Eagle` : chooseFamiliar(),
-        shirt: garbageShirt() ? $item`makeshift garbage shirt` : undefined,
-      }),
-      limit: { tries: 10 },
-      post: (): void => {
-        if (get("_snojoFreeFights") >= 10) cliExecute("hottub");
-        if (restoreMPEfficiently() === "Refill Latte" && myMp() < 75) refillLatte();
-        sendAutumnaton();
-        sellMiscellaneousItems();
-      },
-    },
-    {
       name: "Get Totem and Saucepan",
       prepare: () => sellMiscellaneousItems(),
       completed: () => have($item`turtle totem`) && have($item`saucepan`),
@@ -1440,246 +1008,18 @@ export const LevelingQuest: Quest = {
       },
       limit: { tries: 50 },
     },
+
     {
-      name: "Red Skeleton",
-      ready: () =>
-        !have($effect`Everything Looks Yellow`) ||
-        (have($skill`Feel Envy`) && get("_feelEnvyUsed") < 3),
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        if (!have($item`yellow rocket`) && !have($effect`Everything Looks Yellow`)) {
-          if (myMeat() < 250) throw new Error("Insufficient Meat to purchase yellow rocket!");
-          buy($item`yellow rocket`, 1);
-        }
-        unbreakableUmbrella();
-        docBag();
-      },
-      completed: () =>
-        CombatLoversLocket.monstersReminisced().includes($monster`red skeleton`) ||
-        !CombatLoversLocket.availableLocketMonsters().includes($monster`red skeleton`) ||
-        args.redskeleton ||
-        checkValue("Locket", 4) ||
-        have($item`red eye`),
-      do: () => CombatLoversLocket.reminisce($monster`red skeleton`),
-      combat: new CombatStrategy().macro(
-        Macro.if_("!haseffect Everything Looks Yellow", Macro.tryItem($item`yellow rocket`))
-          .trySkill($skill`Feel Envy`)
-          .trySkill($skill`Chest X-Ray`)
-          .trySkill($skill`Shattering Punch`)
-          .trySkill($skill`Gingerbread Mob Hit`)
-          .default()
-      ),
-      outfit: () => ({...baseOutfit(false, true, $monster`Red Skeleton`)}),
-      post: (): void => {
-        if (restoreMPEfficiently() === "Refill Latte" && myMp() < 75) refillLatte();
-        use($item`red box`, 1);
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Bakery Pledge",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        restoreMp(50);
-        docBag();
-        restoreMp(50);
-      },
-      ready: () => !get("snojoAvailable"),
-      completed: () =>
-        have($effect`Citizen of a Zone`) ||
-        !have($familiar`Patriotic Eagle`) ||
-        get("_citizenZone").includes("Madness") ||
-        ((get("_shatteringPunchUsed") >= 3 || !have($skill`Shattering Punch`)) &&
-          (get("_gingerbreadMobHitUsed") || !have($skill`Gingerbread Mob Hit`))),
-      do: $location`Madness Bakery`,
-      combat: new CombatStrategy().macro(
-        Macro.trySkill($skill`%fn, let's pledge allegiance to a Zone`)
-          .trySkill($skill`Chest X-Ray`)
-          .trySkill($skill`Gingerbread Mob Hit`)
-          .trySkill($skill`Shattering Punch`)
-          .default()
-      ),
-      outfit: () => ({
-        shirt: $item`jurassic parka`,
-        familiar: $familiar`Patriotic Eagle`,
-        modes: {parka: "spikolodon"}
-      }),
-      post: (): void => {
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 2 },
-    },
-    {
-      name: "LOV Tunnel",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        tryAcquiringEffect($effect`Comic Violence`);
-        tryAcquiringEffect($effect`Fat Leon's Phat Loot Lyric`);
-      },
-      completed: () => get("_loveTunnelUsed") || !get("loveTunnelAvailable"),
-      do: () =>
-        TunnelOfLove.fightAll(LOVEquip, "Open Heart Surgery", "LOV Extraterrestrial Chocolate"),
-      combat: new CombatStrategy().macro(
-        Macro.if_($monster`LOV Enforcer`, Macro.attack().repeat())
-          .if_(
-            $monster`LOV Engineer`,
-            Macro.while_(
-              `!mpbelow ${mpCost($skill`Toynado`)} && hasskill ${toInt($skill`Toynado`)}`,
-              Macro.skill($skill`Toynado`)
-            )
-              .while_(
-                `!mpbelow ${mpCost($skill`Saucegeyser`)} && hasskill ${toInt($skill`Saucegeyser`)}`,
-                Macro.skill($skill`Saucegeyser`)
-              )
-              .while_(
-                `!mpbelow ${mpCost($skill`Saucestorm`)} && hasskill ${toInt($skill`Saucestorm`)}`,
-                Macro.skill($skill`Saucestorm`)
-              )
-              .repeat()
-          )
-          .if_($monster`LOV Equivocator`, Macro.default())
-      ),
-      outfit: () => ({
-        ...baseOutfit(false, false, $monster`LOV Engineer`),
-        weapon: $item`June Cleaver`,
-        modifier: `0.25 ${mainStatMaximizerStr}, 0.33 ML, 0.001 item%, -equip tinsel tights, -equip wad of used tape, -equip Kramco Sausage-o-Matic™`,
-      }),
-      limit: { tries: 1 },
-      post: (): void => {
-        if (have($effect`Beaten Up`)) cliExecute("hottub");
-        if (have($item`LOV Extraterrestrial Chocolate`))
-          use($item`LOV Extraterrestrial Chocolate`, 1);
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-        uneffect($effect`Fat Leon's Phat Loot Lyric`);
-      },
-    },
-    {
-      name: "Restore cinch",
-      completed: () =>
-        get("timesRested") >= args.saverests || get("_cinchUsed", 0) <= 95 || !useCinch,
-      prepare: (): void => {
-        if (have($item`Newbiesport™ tent`)) use($item`Newbiesport™ tent`);
-      },
+      name: "Acquire Lyle's Buff",
+      completed: () => get("_lyleFavored"),
       do: (): void => {
-        if (get("chateauAvailable")) {
-          visitUrl("place.php?whichplace=chateau&action=chateau_restbox");
-        } else if (get("getawayCampsiteUnlocked")) {
-          visitUrl("place.php?whichplace=campaway&action=campaway_tentclick");
-        } else {
-          visitUrl("campground.php?action=rest");
-        }
+        tryAcquiringEffect($effect`Favored by Lyle`);
+        tryAcquiringEffect($effect`Starry-Eyed`);
       },
-      outfit: { modifier: "myst, mp" },
+      limit: { tries: 1 },
     },
     {
-      name: "Monster Habitats",
-      ready: () =>
-        get("_monsterHabitatsFightsLeft") > 0 &&
-        (haveFreeBanish() ||
-          Array.from(getBanishedMonsters().values()).includes($monster`fluffy bunny`)),
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        garbageShirt();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      completed: () => get("_monsterHabitatsFightsLeft") === 0,
-      do: $location`The Dire Warren`,
-      combat: new CombatStrategy().macro(() =>
-        Macro.if_($monster`fluffy bunny`, Macro.banish())
-          .externalIf(
-            get("_monsterHabitatsFightsLeft") <= 1 &&
-              toInt(get("_monsterHabitatsRecalled")) < 3 - toInt(args.savehabitats) &&
-              have($skill`Recall Facts: Monster Habitats`) &&
-              (haveFreeBanish() ||
-                Array.from(getBanishedMonsters().values()).includes($monster`fluffy bunny`)),
-            Macro.trySkill($skill`Recall Facts: Monster Habitats`)
-          )
-          .default(useCinch())
-      ),
-      outfit: baseOutfit,
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 15 },
-    },
-    {
-      name: "Backups",
-      ready: () => freeFightMonsters.includes(get("lastCopyableMonster") ?? $monster.none),
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        garbageShirt();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      completed: () =>
-        !have($item`backup camera`) ||
-        !freeFightMonsters.includes(get("lastCopyableMonster") ?? $monster.none) ||
-        get("_backUpUses") >= 11 - clamp(args.savebackups, 0, 11) ||
-        myBasestat(myPrimestat()) >= 190, // no longer need to back up Witchess Kings
-      do: $location`The Dire Warren`,
-      combat: new CombatStrategy().macro(
-        Macro.trySkill($skill`Back-Up to your Last Enemy`).default(useCinch())
-      ),
-      outfit: () => ({
-        ...baseOutfit(true, false),
-        acc3: $item`backup camera`,
-      }),
-      post: (): void => {
-        if (!freeFightMonsters.includes(get("lastCopyableMonster") ?? $monster.none))
-          throw new Error("Fought unexpected monster");
-        sendAutumnaton();
-        sellMiscellaneousItems();
-      },
-      limit: { tries: 11 },
-    },
-    {
-      name: "Kramco",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        garbageShirt();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      ready: () => getKramcoWandererChance() >= 1.0,
-      completed: () => getKramcoWandererChance() < 1.0 || !have($item`Kramco Sausage-o-Matic™`),
-      do: $location`Noob Cave`,
-      outfit: () => ({
-        ...baseOutfit(true, false, $monster`sausage goblin`),
-        offhand: $item`Kramco Sausage-o-Matic™`,
-        shirt: garbageShirt() ? $item`makeshift garbage shirt` : undefined,
-      }),
-      combat: new CombatStrategy().macro(() =>
-        Macro.externalIf(
-          get("_monsterHabitatsFightsLeft") <= 1 &&
-            toInt(get("_monsterHabitatsRecalled")) < 3 - args.savehabitats &&
-            have($skill`Recall Facts: Monster Habitats`) &&
-            (haveFreeBanish() ||
-              Array.from(getBanishedMonsters().values()).includes($monster`fluffy bunny`)),
-          Macro.trySkill($skill`Recall Facts: Monster Habitats`)
-        ).default(useCinch())
-      ),
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-    },
-    {
-      name: "Oliver's Place (Map)",
+      name: "Oliver's Place (Peridot)",
       prepare: (): void => {
         restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
         unbreakableUmbrella();
@@ -1687,42 +1027,23 @@ export const LevelingQuest: Quest = {
         if (SourceTerminal.have()) cliExecute("terminal educate portscan");
       },
       completed: () =>
-        get("_speakeasyFreeFights", 0) >= 1 ||
-        !get("ownsSpeakeasy") ||
-        !have($skill`Map the Monsters`) ||
-        get("_monstersMapped") >= 3,
-      do: () => mapMonster($location`An Unusually Quiet Barroom Brawl`, $monster`goblin flapper`),
+        get("_speakeasyFreeFights", 0) >= 1 || !get("ownsSpeakeasy") || have($item`imported taffy`),
+      do: () => $location`An Unusually Quiet Barroom Brawl`,
+      choices: peridotChoice($monster`goblin flapper`),
       combat: new CombatStrategy().macro(
         Macro.trySkill($skill`Feel Envy`)
-          .trySkill($skill`Portscan`)
+          .trySkill($skill`Giant Growth`)
           .default()
       ),
-      outfit: () => ({...baseOutfit(true, false, $monster`goblin flapper`)}),
-      limit: { tries: 1 },
+      outfit: () => ({
+        ...baseOutfit(true, false, $monster`goblin flapper`),
+        acc3: $item`Peridot of Peril`,
+        familiar: $familiar`Homemade Robot`,
+        famequip: $item`Toy Cupid bow`,
+      }),
+      limit: { tries: 2 },
       post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-    },
-    {
-      name: "Oliver's Place (Portscan)",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        restoreMp(50);
-        if (SourceTerminal.have()) cliExecute("terminal educate portscan");
-      },
-      completed: () =>
-        get("_speakeasyFreeFights", 0) >= 2 ||
-        !get("ownsSpeakeasy") ||
-        !SourceTerminal.have() ||
-        get("_sourceTerminalPortscanUses") > 0,
-      do: $location`An Unusually Quiet Barroom Brawl`,
-      combat: new CombatStrategy().macro(Macro.trySkill($skill`Portscan`).default()),
-      outfit: () => ({...baseOutfit(true, false, $monster`goblin flapper`)}),
-      limit: { tries: 1 },
-      post: (): void => {
+        burnLibram(500);
         sendAutumnaton();
         sellMiscellaneousItems();
         boomBoxProfit();
@@ -1738,35 +1059,10 @@ export const LevelingQuest: Quest = {
       completed: () => get("_speakeasyFreeFights", 0) >= 3 || !get("ownsSpeakeasy"),
       do: $location`An Unusually Quiet Barroom Brawl`,
       combat: new CombatStrategy().macro(Macro.default()),
-      outfit: () => ({...baseOutfit(true, false, $monster`goblin flapper`)}),
-      limit: { tries: 3 },
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-    },
-    {
-      name: "God Lobster",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-        garbageShirt();
-      },
-      completed: () =>
-        get("_godLobsterFights") >= 3 ||
-        !have($familiar`God Lobster`) ||
-        (get("_godLobsterFights") >= 2 && godLobsterSave()),
-      do: () => visitUrl("main.php?fightgodlobster=1"),
-      combat: new CombatStrategy().macro(Macro.default(useCinch())),
-      choices: { 1310: godLobsterChoice() }, // Get xp on last fight
       outfit: () => ({
-        ...baseOutfit(true, false, $monster`God Lobster`),
-        famequip: $items`God Lobster's Ring, God Lobster's Scepter`,
-        familiar: $familiar`God Lobster`,
-        shirt: garbageShirt() ? $item`makeshift garbage shirt` : undefined,
+        ...baseOutfit(true, false, $monster`goblin flapper`),
+        familiar: $familiar`Homemade Robot`,
+        famequip: $item`Toy Cupid bow`,
       }),
       limit: { tries: 3 },
       post: (): void => {
@@ -1774,370 +1070,6 @@ export const LevelingQuest: Quest = {
         sellMiscellaneousItems();
         boomBoxProfit();
       },
-    },
-    {
-      name: "Eldritch Tentacle",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      completed: () => get("_eldritchHorrorEvoked") || !have($skill`Evoke Eldritch Horror`),
-      do: () => useSkill($skill`Evoke Eldritch Horror`),
-      post: (): void => {
-        if (have($effect`Beaten Up`)) cliExecute("hottub");
-        sendAutumnaton();
-        sellMiscellaneousItems();
-      },
-      combat: new CombatStrategy().macro(Macro.default(useCinch())),
-      outfit: () => ({...baseOutfit(true, false, $monster`eldritch tentacle`)}),
-      limit: { tries: 1 },
-    },
-    {
-      name: "Witchess Bishop",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      completed: () =>
-        get("_witchessFights") >= 4 - (args.skipbishop ? 2 : 0) ||
-        !Witchess.have() ||
-        args.witchess,
-      do: () => Witchess.fightPiece($monster`Witchess Bishop`),
-      combat: new CombatStrategy().macro(() =>
-        Macro.externalIf(
-          get("_monsterHabitatsFightsLeft") <= 1 &&
-            toInt(get("_monsterHabitatsRecalled")) < 3 - args.savehabitats &&
-            have($skill`Recall Facts: Monster Habitats`) &&
-            (haveFreeBanish() ||
-              Array.from(getBanishedMonsters().values()).includes($monster`fluffy bunny`)),
-          Macro.trySkill($skill`Recall Facts: Monster Habitats`)
-        ).default(useCinch())
-      ),
-      outfit: () => ({...baseOutfit(true, false, $monster`Witchess Knight`)}),
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 5 },
-    },
-    {
-      name: "DMT",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-        garbageShirt();
-      },
-      completed: () => get("_machineTunnelsAdv") >= 5 || !have($familiar`Machine Elf`),
-      do: $location`The Deep Machine Tunnels`,
-      combat: new CombatStrategy().macro(Macro.default(useCinch())),
-      outfit: () => ({
-        ...baseOutfit(true, false, $monster`Perceiver of Sensations`),
-        familiar: $familiar`Machine Elf`,
-      }),
-      limit: { tries: 5 },
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-    },
-    {
-      name: "Powerlevel",
-      completed: () => get("_neverendingPartyFreeTurns") >= 10,
-      do: powerlevelingLocation(),
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        garbageShirt();
-        if (mainStatStr === `Muscle`) {
-          muscleList.forEach((ef) => tryAcquiringEffect(ef));
-        }
-        if (mainStatStr === `Mysticality`) {
-          mysticalityList.forEach((ef) => tryAcquiringEffect(ef));
-        }
-        if (mainStatStr === `Moxie`) {
-          moxieList.forEach((ef) => tryAcquiringEffect(ef));
-        }
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-        if (!have($effect`Everything Looks Red`) && !have($item`red rocket`)) {
-          if (myMeat() >= 250) buy($item`red rocket`, 1);
-        }
-      },
-      outfit: () => ({
-        ...baseOutfit(true, false, $monster`burnout`)
-      }),
-      limit: { tries: 60 },
-      choices: {
-        1094: 5,
-        1115: 6,
-        1322: 2,
-        1324: 5,
-        1326: 2,
-      },
-      combat: new CombatStrategy().macro(
-        Macro.tryItem($item`red rocket`)
-          .trySkill($skill`Gulp Latte`)
-          .trySkill($skill`Feel Pride`)
-          .trySkill($skill`Cincho: Confetti Extravaganza`)
-          .trySkill($skill`Recall Facts: %phylum Circadian Rhythms`)
-          .default(useCinch())
-      ),
-      post: (): void => {
-        if (have($item`SMOOCH coffee cup`)) chew($item`SMOOCH coffee cup`, 1);
-        if (restoreMPEfficiently() === "Refill Latte" && myMp() < 75) refillLatte();
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-    },
-    {
-      name: "Drink Bee's Knees",
-      after: ["Powerlevel"],
-      completed: () => have($effect`On the Trolley`) || args.beesknees,
-      do: (): void => {
-        if (myMeat() < 500) throw new Error("Insufficient Meat to purchase Bee's Knees!");
-        tryAcquiringEffect($effect`Ode to Booze`);
-        visitUrl(`clan_viplounge.php?preaction=speakeasydrink&drink=5&pwd=${+myHash()}`); // Bee's Knees
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Acquire Lyle's Buff",
-      completed: () => get("_lyleFavored"),
-      do: (): void => {
-        tryAcquiringEffect($effect`Favored by Lyle`);
-        tryAcquiringEffect($effect`Starry-Eyed`);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Witchess King",
-      prepare: (): void => {
-        garbageShirt();
-        [
-          ...usefulEffects.filter((ef) => !$effects`Song of Sauce, Song of Bravado`.includes(ef)),
-          ...prismaticEffects,
-          ...wdmgEffects,
-          ...statEffects,
-        ].forEach((ef) => tryAcquiringEffect(ef));
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        restoreMp(50);
-      },
-      completed: () =>
-        have($item`dented scepter`) ||
-        get("_witchessFights") >= 5 ||
-        !Witchess.have() ||
-        args.witchess ||
-        args.skipking,
-      do: () => Witchess.fightPiece($monster`Witchess King`),
-      combat: new CombatStrategy().macro(Macro.default(useCinch())),
-      outfit: () => ({...baseOutfit(true, false, $monster`Witchess Knight`)}),
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Witchess Witch",
-      prepare: (): void => {
-        garbageShirt();
-        [
-          ...usefulEffects.filter((ef) => !$effects`Song of Sauce, Song of Bravado`.includes(ef)),
-          ...prismaticEffects,
-          ...wdmgEffects,
-          ...statEffects,
-        ].forEach((ef) => tryAcquiringEffect(ef));
-        if (get("_hotTubSoaks") < 5 && myHp() < myMaxhp()) cliExecute("hottub");
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        restoreMp(50);
-      },
-      completed: () =>
-        have($item`battle broom`) ||
-        get("_witchessFights") >= 5 ||
-        !Witchess.have() ||
-        args.witchess ||
-        args.skipwitch,
-      do: () => Witchess.fightPiece($monster`Witchess Witch`),
-      combat: new CombatStrategy().macro(
-        Macro.trySkill($skill`Curse of Weaksauce`)
-          .attack()
-          .repeat()
-      ),
-      outfit: {
-        ...baseOutfit(true, false, $monster`witchess knight`),
-        weapon:
-          have($effect`Comic Violence`) && have($item`Fourth of May Cosplay Saber`)
-            ? $item`Fourth of May Cosplay Saber`
-            : $item`June cleaver`,
-        offhand: have($skill`Double-Fisted Skull Smashing`) ? $item`dented scepter` : undefined,
-        modifier: "weapon dmg",
-      },
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Witchess Queen",
-      prepare: (): void => {
-        garbageShirt();
-        [
-          ...usefulEffects.filter((ef) => !$effects`Song of Sauce, Song of Bravado`.includes(ef)),
-          ...prismaticEffects,
-          ...wdmgEffects,
-          ...statEffects,
-        ].forEach((ef) => tryAcquiringEffect(ef));
-        if (get("_hotTubSoaks") < 5 && myHp() < myMaxhp()) cliExecute("hottub");
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        restoreMp(50);
-      },
-      completed: () =>
-        have($item`very pointy crown`) ||
-        get("_witchessFights") >= 5 ||
-        !Witchess.have() ||
-        args.witchess ||
-        args.skipqueen,
-      do: () => Witchess.fightPiece($monster`Witchess Queen`),
-      combat: new CombatStrategy().macro(Macro.attack().repeat()),
-      outfit: {
-        ...baseOutfit(true, false, $monster`witchess knight`),
-        weapon:
-          have($effect`Comic Violence`) && have($item`Fourth of May Cosplay Saber`)
-            ? $item`Fourth of May Cosplay Saber`
-            : $item`June cleaver`,
-        offhand: have($skill`Double-Fisted Skull Smashing`) ? $item`dented scepter` : undefined,
-      },
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Witchess King (Locket)",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        unbreakableUmbrella();
-        garbageShirt();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      completed: () =>
-        CombatLoversLocket.monstersReminisced().includes($monster`Witchess King`) ||
-        !CombatLoversLocket.availableLocketMonsters().includes($monster`Witchess King`) ||
-        args.witchessking ||
-        have($item`dented scepter`),
-      do: () => CombatLoversLocket.reminisce($monster`Witchess King`),
-      combat: new CombatStrategy().macro(() =>
-        Macro.externalIf(
-          get("_monsterHabitatsFightsLeft") <= 1 &&
-            get("_monsterHabitatsRecalled") < 3 - args.savehabitats &&
-            have($skill`Recall Facts: Monster Habitats`) &&
-            (haveFreeBanish() ||
-              Array.from(getBanishedMonsters().values()).includes($monster`fluffy bunny`)),
-          Macro.trySkill($skill`Recall Facts: Monster Habitats`)
-        ).default(useCinch())
-      ),
-      outfit: () => ({...baseOutfit(true, false, $monster`witchess knight`)}),
-      post: (): void => {
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Authority",
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        restoreMp(50);
-        restoreMp(50);
-      },
-      ready: () =>
-        have($item`Sheriff moustache`) && have($item`Sheriff badge`) && have($item`Sheriff pistol`),
-      completed: () => get("_assertYourAuthorityCast") >= 3,
-      do: powerlevelingLocation(),
-      combat: new CombatStrategy().macro(Macro.trySkill($skill`Assert your Authority`).abort()),
-      choices: {
-        1094: 5,
-        1115: 6,
-        1322: 2,
-        1324: 5,
-        1326: 2,
-      },
-      outfit: () => ({
-        ...baseOutfit(true, false, $monster`burnout`),
-        weapon: $item`Sheriff pistol`,
-        acc2: $item`Sheriff badge`,
-        acc3: $item`Sheriff Moustache`
-      }),
-      post: (): void => {
-        sellMiscellaneousItems();
-        boomBoxProfit();
-      },
-      limit: { tries: 3 },
-    },
-    {
-      name: "Free Kills and More Fights",
-      after: ["Drink Bee's Knees"],
-      ready: () => doBonusLeveling(),
-      prepare: (): void => {
-        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        if (equippedItem($slot`offhand`) !== $item`latte lovers member's mug`) {
-          unbreakableUmbrella();
-        }
-        garbageShirt();
-        docBag();
-        [...usefulEffects, ...statEffects].forEach((ef) => tryAcquiringEffect(ef));
-        restoreMp(50);
-      },
-      outfit: () => ({...baseOutfit(true, false, $monster`burnout`)}),
-      completed: () =>
-        (get("_shatteringPunchUsed") >= 3 || !have($skill`shattering punch`)) &&
-        (get("_gingerbreadMobHitUsed") || !have($skill`gingerbread mob hit`)) &&
-        (have($effect`Everything Looks Yellow`) || !have($item`jurassic parka`)) &&
-        (get("_chestXRayUsed") >= 3 || !have($item`Lil' Doctor™ bag`)),
-      do: powerlevelingLocation(),
-      combat: new CombatStrategy().macro(
-        Macro.if_($monster`sausage goblin`, Macro.default(useCinch()))
-          .trySkill($skill`Feel Pride`)
-          .trySkill($skill`Gulp Latte`)
-          .trySkill($skill`Cincho: Confetti Extravaganza`)
-          .trySkill($skill`Spit jurassic acid`)
-          .trySkill($skill`Chest X-Ray`)
-          .trySkill($skill`Shattering Punch`)
-          .trySkill($skill`Gingerbread Mob Hit`)
-          .abort()
-      ),
-      choices: {
-        1094: 5,
-        1115: 6,
-        1322: 2,
-        1324: 5,
-        1326: 2,
-      },
-      post: (): void => {
-        if (have($item`SMOOCH coffee cup`)) chew($item`SMOOCH coffee cup`, 1);
-        sendAutumnaton();
-        sellMiscellaneousItems();
-        burnLibram(500);
-        refillLatte();
-        boomBoxProfit();
-      },
-      limit: { tries: 20 },
     },
   ],
 };

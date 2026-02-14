@@ -12,6 +12,7 @@ import {
   equippedItem,
   getCampground,
   getClanName,
+  getPower,
   getProperty,
   haveEffect,
   haveEquipped,
@@ -19,8 +20,8 @@ import {
   Item,
   itemAmount,
   mallPrice,
-  maximize,
   monkeyPaw,
+  Monster,
   mpCost,
   myBasestat,
   myBuffedstat,
@@ -35,7 +36,6 @@ import {
   retrieveItem,
   retrievePrice,
   Skill,
-  Slot,
   Stat,
   storageAmount,
   sweetSynthesis,
@@ -43,7 +43,6 @@ import {
   toInt,
   toItem,
   toSkill,
-  toSlot,
   toStat,
   use,
   useSkill,
@@ -56,7 +55,6 @@ import {
   $familiar,
   $item,
   $items,
-  $modifier,
   $monster,
   $skill,
   $skills,
@@ -714,17 +712,41 @@ function logRelevantStats(whichTest: CommunityService): void {
 
 export function logTestSetup(whichTest: CommunityService): void {
   const testTurns = whichTest.actualCost();
+  let vanity;
+  const hatDA =
+    getPower(equippedItem($slot`hat`)) * (1 + (have($skill`Tao of the Terrapin`) ? 1 : 0));
+  const shirtDA = getPower(equippedItem($slot`shirt`));
+  const pantsDA =
+    getPower(equippedItem($slot`pants`)) *
+    (1 + (have($skill`Tao of the Terrapin`) ? 1 : 0) + (have($effect`Hammertime`) ? 3 : 0));
+
+  const vanitySD = Math.ceil((hatDA + shirtDA + pantsDA) / 15 / 10) * 10;
+  const vanityTurnSave = Math.floor(vanitySD / 50);
+
   printModtrace(testModifiers.get(whichTest) ?? []);
+  let predictedTurns = whichTest.prediction;
+  if (whichTest === CommunityService.SpellDamage && have($effect`Vanity Rage`)) {
+    print(`[Spell Damage Percent] Vanity Rage ${vanitySD}`, "blue");
+    predictedTurns -= vanityTurnSave;
+  }
+
+  if (whichTest === CommunityService.WeaponDamage && have($effect`Vanity Rage`)) {
+    print(`[Weapon Damage Percent] Vanity Rage ${vanitySD}`, "blue");
+    predictedTurns -= vanityTurnSave;
+  }
   logRelevantStats(whichTest);
+
   print(
     `${whichTest.statName} ${
       whichTest !== CommunityService.CoilWire ? "Test" : ""
-    } takes ${testTurns} adventure${testTurns === 1 ? "" : "s"} (predicted: ${
-      whichTest.prediction
-    }).`,
+    } takes ${testTurns} adventure${testTurns === 1 ? "" : "s"} (predicted: ${predictedTurns}).`,
     "blue"
   );
-  set(`_CSTest${whichTest.id}`, testTurns + (have($effect`Simmering`) && !have($item`April Shower Thoughts shield`) ? 1 : 0));
+
+  set(
+    `_CSTest${whichTest.id}`,
+    testTurns + (have($effect`Simmering`) && !have($item`April Shower Thoughts shield`) ? 1 : 0)
+  );
 }
 
 export function tryAcquiringEffect(ef: Effect, tryRegardless = false): void {
@@ -749,17 +771,25 @@ export function tryAcquiringEffect(ef: Effect, tryRegardless = false): void {
       efDefault.includes("CHEAT CODE") &&
       have($item`Powerful Glove`) &&
       !haveEquipped($item`Powerful Glove`);
-    const currentAcc = equippedItem($slot`acc3`);
+    const useHeartstone =
+      efDefault.includes("Best Pals") ||
+      (efDefault.includes("Ultraheart") &&
+        have($item`Heartstone`) &&
+        !haveEquipped($item`Heartstone`));
+    const currentAcc3 = equippedItem($slot`acc3`);
+    const currentAcc2 = equippedItem($slot`acc2`);
     if (usePowerfulGlove) equip($slot`acc3`, $item`Powerful Glove`);
+    if (useHeartstone) equip($slot`acc2`, $item`heartstone`);
     cliExecute(efDefault.replace(/cast 1 /g, "cast "));
-    if (usePowerfulGlove) equip($slot`acc3`, currentAcc);
+    if (usePowerfulGlove) equip($slot`acc3`, currentAcc3);
+    if (useHeartstone) equip($slot`acc2`, currentAcc2);
   }
 }
 
 export function burnLibram(saveMp: number): void {
   if (availableTomes.length === 0) return;
-  while (myMp() >= mpCost(chooseLibram()) + saveMp) {
-    useSkill(chooseLibram());
+  while (myMp() >= mpCost($skill`Summon Taffy`) + saveMp) {
+    useSkill($skill`Summon Taffy`);
   }
 }
 
@@ -1034,13 +1064,6 @@ export function chooseLibram(): Skill {
   }
   return availableTomes[0];
 }
-
-/*export function burnLibram(saveMp: number): void {
-  if (availableTomes.length === 0) return;
-  while (myMp() >= mpCost(chooseLibram()) + saveMp) {
-    useSkill(chooseLibram());
-  }
-}*/
 
 export function camelFightsLeft(): number {
   // Only consider those free fights where we can use the camel
@@ -1458,34 +1481,69 @@ export function checkPurqoise(meat: number): boolean {
   return true;
 }
 
-function parseWardrobeOutput(output: string): [string, number][] {
-  const lines = output.split("\n");
-  const result: [string, number][] = [];
+type WardrobeLog = {
+  date: string;
+  entries: {
+    item: string;
+    modifier: string;
+    roll: string;
+  }[];
+};
 
-  const regex = /(.+?)\s+(\d+(?:-\d+)?)/; // Match "Modifier" and "Number" (handles ranges)
+export function parseWardrobeLog(raw: string): WardrobeLog[] {
+  const logs: WardrobeLog[] = [];
+  const chunks = raw.split(/(?=\d{4}-\d{2}-\d{2} \d{2}:\d{2})/);
 
-  for (const line of lines) {
-    const match = line.trim().match(regex);
-    if (match) {
-      const modifier = match[1].trim();
-      const number = match[2].includes("-")
-        ? parseInt(match[2].split("-")[0]) // Take the lower bound if range
-        : parseInt(match[2]);
-      result.push([modifier, number]);
+  for (const chunk of chunks) {
+    const dateMatch = chunk.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    if (!dateMatch) continue;
+
+    const date = dateMatch[0];
+    const entries: WardrobeLog["entries"] = [];
+
+    // Match each table row: <tr>...</tr>
+    const rows = [...chunk.matchAll(/<tr>(.*?)<\/tr>/gs)];
+
+    let currentItem = "";
+    for (const [, rowHtml] of rows) {
+      const cols = [...rowHtml.matchAll(/<td.*?>(.*?)<\/td>/gs)].map(([, val]) =>
+        val.replace(/&nbsp;/g, " ").trim()
+      );
+
+      if (cols.length === 3) {
+        currentItem = cols[0];
+        entries.push({ item: currentItem, modifier: cols[1], roll: cols[2] });
+      } else if (cols.length === 2) {
+        entries.push({ item: currentItem, modifier: cols[0], roll: cols[1] });
+      }
     }
+
+    logs.push({ date, entries });
   }
 
-  return result;
+  return logs;
 }
 
 function meetsCriteria(output: string): boolean {
-  const parsedData = parseWardrobeOutput(output);
+  const parsedData = parseWardrobeLog(output);
+  print("Parsed Data:", JSON.stringify(parsedData, null, 2));
 
-  return parsedData.some(
-    ([modifier, value]) =>
-      (modifier.includes("Familiar Experience") && value >= 4) ||
-      (modifier.includes("Meat Gain") && value > 40)
-  );
+  for (const log of parsedData) {
+    for (const entry of log.entries) {
+      const { modifier, roll } = entry;
+
+      // Parse roll — handle ranges like "11-26" and plain numbers like "45"
+      const rangeMatch = roll.match(/^(\d+)-(\d+)$/);
+      const numericValue = rangeMatch
+        ? parseInt(rangeMatch[2]) // upper end of range
+        : parseInt(roll);
+
+      if (modifier.includes("Familiar Experience") && numericValue >= 4) return true;
+      if (modifier.includes("Meat Drop") && numericValue > 50) return true;
+    }
+  }
+
+  return false;
 }
 
 export function wardrobeGood(): boolean {
@@ -1493,8 +1551,14 @@ export function wardrobeGood(): boolean {
   const todayT5 = cliExecuteOutput(`wardrobe kolday=${baseSeed} tier 5`);
   const tomorrowT5 = cliExecuteOutput(`wardrobe kolday=${baseSeed + 1} tier 5`);
 
-  if(meetsCriteria(todayT5) || meetsCriteria(tomorrowT5)) return true;
+  if (meetsCriteria(todayT5) || meetsCriteria(tomorrowT5)) return true;
   return false;
 }
 
 export const wardrobeG = wardrobeGood();
+
+export const peridotChoice = (monster: Monster) => ({ 1557: `1&bandersnatch=${monster.id}` });
+
+export function cliExecuteThrow(command: string): void {
+  if (!cliExecute(command)) throw `Failed to execute ${command}`;
+}

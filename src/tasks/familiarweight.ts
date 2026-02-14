@@ -3,14 +3,11 @@ import {
   buy,
   cliExecute,
   create,
-  eat,
   Effect,
   equip,
   haveEffect,
-  haveEquipped,
   Item,
   itemAmount,
-  myClass,
   mySign,
   print,
   toInt,
@@ -21,10 +18,8 @@ import {
   visitUrl,
 } from "kolmafia";
 import {
-  $class,
   $effect,
   $familiar,
-  $familiars,
   $item,
   $location,
   $skill,
@@ -35,9 +30,9 @@ import {
   unequip,
 } from "libram";
 import { Quest } from "../engine/task";
-import { checkValue, logTestSetup, shrugAT, tryAcquiringEffect } from "../lib";
+import { checkValue, logTestSetup, tryAcquiringEffect } from "../lib";
 import Macro from "../combat";
-import { chooseFamiliar, chooseHeaviestFamiliar, sugarItemsAboutToBreak } from "../engine/outfit";
+import { chooseHeaviestFamiliar, sugarItemsAboutToBreak } from "../engine/outfit";
 import { args } from "../args";
 
 export const FamiliarWeightQuest: Quest = {
@@ -53,30 +48,6 @@ export const FamiliarWeightQuest: Quest = {
         mySign() === "Platypus",
       do: (): void => {
         cliExecute("spoon platypus");
-      },
-    },
-    {
-      name: "Late Eat Deep Dish",
-      ready: () => args.latedeepdish,
-      completed: () => get("deepDishOfLegendEaten") || !have($item`Deep Dish of Legend`),
-      do: (): void => {
-        if (have($item`familiar scrapbook`)) {
-          equip($item`familiar scrapbook`);
-        }
-        eat($item`Deep Dish of Legend`, 1);
-      },
-      limit: { tries: 1 },
-    },
-    {
-      name: "Chorale of Companionship",
-      completed: () =>
-        !have($skill`Chorale of Companionship`) ||
-        have($effect`Chorale of Companionship`) ||
-        myClass() !== $class`Accordion Thief` ||
-        args.savelimitedat,
-      do: (): void => {
-        shrugAT();
-        cliExecute("cast 1 Chorale of Companionship");
       },
     },
     {
@@ -112,21 +83,31 @@ export const FamiliarWeightQuest: Quest = {
       ),
       outfit: () => ({
         weapon: $item`Fourth of May Cosplay Saber`,
-        familiar: chooseFamiliar(false),
+        familiar: $familiar`Cookbookbat`,
+        famequip: $item.none,
         avoid: [...sugarItemsAboutToBreak()],
       }),
       choices: { 1387: 3 },
       limit: { tries: 1 },
     },
     {
+      name: "Blue swayed",
+      ready: () => have($item`pulled blue taffy`),
+      completed: () => !have($item`pulled blue taffy`),
+      do: () => {
+        const blueTaffyCount = itemAmount($item`pulled blue taffy`);
+        use($item`pulled blue taffy`, blueTaffyCount);
+      },
+      limit: { tries: 1 },
+    },
+    {
       name: "Better Empathy",
-      completed: () =>
-        have($effect`Thoughtful Empathy`),
+      completed: () => have($effect`Thoughtful Empathy`),
       do: () => {
         unequip($item`April Shower Thoughts shield`);
-        useSkill($skill`Empathy`);
+        useSkill($skill`Empathy of the Newt`);
         equip($item`April Shower Thoughts shield`);
-        useSkill($skill`Empathy`);
+        useSkill($skill`Empathy of the Newt`);
         unequip($item`April Shower Thoughts shield`);
       },
       limit: { tries: 1 },
@@ -145,7 +126,6 @@ export const FamiliarWeightQuest: Quest = {
           $effect`Leash of Linguini`,
           $effect`Puzzle Champ`,
           $effect`Robot Friends`,
-          $effect`Shortly Stacked`,
         ];
         usefulEffects.forEach((ef) => tryAcquiringEffect(ef, true));
 
@@ -157,30 +137,20 @@ export const FamiliarWeightQuest: Quest = {
             ),
             $item`love song of icy revenge`
           );
-        if (
-          have($skill`Summon Clip Art`) &&
-          $familiars`Comma Chameleon, Homemade Robot`.every((fam) => have(fam))
-        ) {
-          if (!have($item`homemade robot gear`)) {
-            if (!have($item`box of Familiar Jacks`)) create($item`box of Familiar Jacks`, 1);
-            useFamiliar($familiar`Homemade Robot`);
-            use($item`box of Familiar Jacks`, 1);
-          }
-          useFamiliar($familiar`Comma Chameleon`);
-          visitUrl(
-            `inv_equip.php?which=2&action=equip&whichitem=${toInt($item`homemade robot gear`)}&pwd`
-          );
-          visitUrl("charpane.php");
-        }
 
-        if (
-          !have($familiar`Comma Chameleon`) &&
-          have($familiar`Mini-Trainbot`) &&
-          checkValue("ClipArt", 2)
-        ) {
-          useFamiliar($familiar`Mini-Trainbot`);
+        if (!have($item`homemade robot gear`)) {
+          if (!have($item`box of Familiar Jacks`)) create($item`box of Familiar Jacks`, 1);
+          useFamiliar($familiar`Homemade Robot`);
           use($item`box of Familiar Jacks`, 1);
         }
+        useFamiliar($familiar`Comma Chameleon`);
+        if (!have($item`homemade robot gear`)) {
+          throw new Error("Failed to acquire Homemade Robot Gear");
+        }
+        visitUrl(
+          `inv_equip.php?which=2&action=equip&whichitem=${toInt($item`homemade robot gear`)}&pwd`
+        );
+        visitUrl("charpane.php");
 
         if (
           have($item`Eight Days a Week Pill Keeper`) &&

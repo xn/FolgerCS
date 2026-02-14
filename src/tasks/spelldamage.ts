@@ -1,13 +1,13 @@
 import { CombatStrategy } from "grimoire-kolmafia";
 import {
   cliExecute,
+  create,
   drink,
   Effect,
   elementalResistance,
   equip,
   haveEquipped,
   inebrietyLimit,
-  Item,
   myAdventures,
   myClass,
   myHp,
@@ -19,7 +19,6 @@ import {
   restoreHp,
   restoreMp,
   retrieveItem,
-  toSlot,
   use,
   useSkill,
   visitUrl,
@@ -36,6 +35,7 @@ import {
   $skill,
   $slot,
   $thrall,
+  BloodCubicZirconia,
   clamp,
   Clan,
   CommunityService,
@@ -45,8 +45,8 @@ import {
   Witchess,
 } from "libram";
 import { Quest } from "../engine/task";
+
 import {
-  checkTurnSave,
   checkValue,
   forbiddenEffects,
   logTestSetup,
@@ -55,7 +55,7 @@ import {
   tryAcquiringEffect,
 } from "../lib";
 import Macro, { haveFreeBanish, haveMotherSlimeBanish } from "../combat";
-import { chooseFamiliar, sugarItemsAboutToBreak } from "../engine/outfit";
+import { sugarItemsAboutToBreak } from "../engine/outfit";
 import { args } from "../args";
 
 let triedDeepDark = false;
@@ -70,6 +70,17 @@ export const SpellDamageQuest: Quest = {
       completed: () => have($effect`Simmering`) || !have($skill`Simmer`),
       do: () => useSkill($skill`Simmer`),
       post: () => unequip($item`April Shower Thoughts shield`),
+      limit: { tries: 1 },
+    },
+    {
+      name: "Cordial of Concentration",
+      completed: () =>
+        (get("reagentSummons") !== 0 && !have($item`scrumptious reagent`)) || // Need a spare reagent
+        have($item`cordial of concentration`),
+      do: (): void => {
+        if (get("reagentSummons") === 0) useSkill($skill`Advanced Saucecrafting`, 1);
+        create($item`cordial of concentration`);
+      },
       limit: { tries: 1 },
     },
     {
@@ -99,6 +110,10 @@ export const SpellDamageQuest: Quest = {
       name: "Stand-Alone Carol Ghost Buff",
       prepare: (): void => {
         restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
+        if (have($skill`Blood Bubble`)) {
+          cliExecute("cast 1 Blood Bubble");
+        }
+        restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
         restoreMp(50);
       },
       completed: () =>
@@ -123,7 +138,7 @@ export const SpellDamageQuest: Quest = {
       name: "Inner Elf",
       prepare: (): void => {
         restoreHp(clamp(1000, myMaxhp() / 2, myMaxhp()));
-        restoreMp(50);
+        restoreMp(150);
         Clan.join(args.motherclan);
       },
       completed: () =>
@@ -157,25 +172,24 @@ export const SpellDamageQuest: Quest = {
       do: $location`The Dire Warren`,
       combat: new CombatStrategy().macro(
         Macro.trySkill($skill`Meteor Shower`)
-          .trySkill($skill`%fn, spit on me!`)
           .trySkill($skill`Use the Force`)
           .abort()
       ),
       outfit: () => ({
         weapon: $item`Fourth of May Cosplay Saber`,
         familiar:
-          get("camelSpit") >= 100
-            ? $familiar`Melodramedary`
-            : $effects`Do You Crush What I Crush?, Holiday Yoked, Let It Snow/Boil/Stink/Frighten/Grease, All I Want For Crimbo Is Stuff, Crimbo Wrapping`.some(
-                (ef) => have(ef)
-              )
+          $effects`Do You Crush What I Crush?, Holiday Yoked, Let It Snow/Boil/Stink/Frighten/Grease, All I Want For Crimbo Is Stuff, Crimbo Wrapping`.some(
+            (ef) => have(ef)
+          )
             ? $familiar`Ghost of Crimbo Carols`
-            : chooseFamiliar(false),
+            : $familiar`Cookbookbat`,
         avoid: sugarItemsAboutToBreak(),
+        famequip: $item.none,
       }),
       choices: { 1387: 3 },
       limit: { tries: 1 },
     },
+
     {
       name: "Deep Dark Visions",
       completed: () =>
@@ -183,8 +197,10 @@ export const SpellDamageQuest: Quest = {
         forbiddenEffects.includes($effect`Visions of the Deep Dark Deeps`) ||
         !have($skill`Deep Dark Visions`) ||
         triedDeepDark,
-      prepare: () =>
-        $effects`Astral Shell, Elemental Saucesphere`.forEach((ef) => tryAcquiringEffect(ef)),
+      prepare: () => {
+        $effects`Astral Shell, Elemental Saucesphere`.forEach((ef) => tryAcquiringEffect(ef));
+        restoreMp(100);
+      },
       do: (): void => {
         triedDeepDark = true;
         const resist = 1 - elementalResistance($element`spooky`) / 100;
@@ -193,7 +209,11 @@ export const SpellDamageQuest: Quest = {
         if (myHp() < neededHp) restoreHp(neededHp);
         tryAcquiringEffect($effect`Visions of the Deep Dark Deeps`);
       },
-      outfit: { modifier: "HP 500max, Spooky Resistance", familiar: $familiar`Exotic Parrot` },
+      outfit: {
+        modifier: "HP 500max, Spooky Resistance",
+        familiar: $familiar`Exotic Parrot`,
+        hat: $item`prismatic beret`,
+      },
       limit: { tries: 1 },
     },
     {
@@ -229,6 +249,7 @@ export const SpellDamageQuest: Quest = {
           $effect`Carol of the Hells`,
           $effect`Cowrruption`,
           $effect`Destructive Resolve`,
+          $effect`Grumpy and Ornery`,
           $effect`Imported Strength`,
           $effect`Jackasses' Symphony of Destruction`,
           $effect`Mental A-cue-ity`,
@@ -242,6 +263,8 @@ export const SpellDamageQuest: Quest = {
         ];
         usefulEffects.forEach((ef) => tryAcquiringEffect(ef, true));
 
+        //cliExecute(`genie effect Witch Breaded`);
+
         const wines = $items`Sacramento wine, distilled fortified wine`;
         while (
           CommunityService.SpellDamage.actualCost() > myAdventures() &&
@@ -252,14 +275,15 @@ export const SpellDamageQuest: Quest = {
           drink(wines.filter((booze) => have(booze))[0], 1);
         }
 
-        if (checkValue($item`battery (AAA)`, checkTurnSave("SpellDamage", $effect`AAA-Charged`)))
-          tryAcquiringEffect($effect`AAA-Charged`, true);
+        if (have($item`cordial of concentration`)) {
+          use($item`cordial of concentration`);
+        }
 
-        const teaPartyHats = Item.all().filter(
-          (i) => have(i) && toSlot(i) === $slot`hat` && i.name.length === 12
-        );
+        if (have($item`tobiko marble soda`)) {
+          use($item`tobiko marble soda`);
+        }
 
-        if (!get("_madTeaParty") && teaPartyHats.length === 0) {
+        if (!get("_madTeaParty") && !Witchess.have()) {
           if (!have($item`mariachi hat`)) retrieveItem(1, $item`chewing gum on a string`);
           tryAcquiringEffect($effect`Full Bottle in front of Me`);
         }
@@ -267,6 +291,7 @@ export const SpellDamageQuest: Quest = {
       completed: () => CommunityService.SpellDamage.isDone(),
       do: (): void => {
         const maxTurns = args.spelldmglimit;
+        equip($slot`familiar`, $item`Abracandalabra`);
         const testTurns = CommunityService.SpellDamage.actualCost();
         if (testTurns > maxTurns) {
           print(`Expected to take ${testTurns}, which is more than ${maxTurns}.`, "red");
@@ -279,7 +304,12 @@ export const SpellDamageQuest: Quest = {
           maxTurns
         );
       },
-      outfit: { modifier: "spell dmg, switch disembodied hand, -switch left-hand man" },
+      outfit: {
+        hat: $item`mesh cap`,
+        modifier: "spell dmg, switch disembodied hand, -switch left-hand man",
+        familiar: $familiar`Left-Hand Man`,
+        pants: $item`Great Wolf's beastly trousers`,
+      },
       post: (): void => {
         if (have($skill`Spirit of Nothing`)) useSkill($skill`Spirit of Nothing`);
         if (have($familiar`Left-Hand Man`)) equip($familiar`Left-Hand Man`, $item.none);
