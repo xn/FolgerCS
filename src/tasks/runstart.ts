@@ -207,7 +207,6 @@ export const RunStartQuest: Quest = {
       name: "Restore mp",
       completed: () => myMp() >= Math.min(50, myMaxmp()),
       prepare: (): void => {
-        if (have($item`Newbiesport™ tent`)) use($item`Newbiesport™ tent`);
         sellMiscellaneousItems();
       },
       do: (): void => {
